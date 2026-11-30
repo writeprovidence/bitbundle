@@ -353,7 +353,7 @@ export default function TopupCard() {
           onClick={handleSignIn}
           className="gradient-btn w-full py-3.5 rounded-xl text-sm shadow-[0_0_30px_rgba(0,200,83,0.25)]"
         >
-          Connect Freighter Wallet →
+          Connect Stellar Wallet →
         </button>
       ) : (
         <button
@@ -364,7 +364,7 @@ export default function TopupCard() {
           className="gradient-btn w-full py-3.5 rounded-xl text-sm flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed disabled:transform-none"
         >
           {txStatus === "signing" ? (
-            <><Loader2 className="w-4 h-4 animate-spin" /> Confirm in Freighter…</>
+            <><Loader2 className="w-4 h-4 animate-spin" /> Confirm in wallet…</>
           ) : txStatus === "confirming" ? (
             <><Loader2 className="w-4 h-4 animate-spin" /> Confirming on Stellar…</>
           ) : txStatus === "submitting" ? (

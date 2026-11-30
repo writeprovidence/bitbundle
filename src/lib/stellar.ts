@@ -114,8 +114,8 @@ export interface SendStellarPaymentResult {
 }
 
 /**
- * Builds, signs (via Freighter), and submits a Stellar payment transaction
- * to the Bitbundle treasury address.
+ * Builds, signs (via the connected Stellar wallet in StellarWalletsKit), and submits
+ * a Stellar payment transaction to the Bitbundle treasury address.
  */
 export async function sendStellarPayment(
   params: SendStellarPaymentParams
@@ -132,7 +132,8 @@ export async function sendStellarPayment(
     throw new Error("Invalid Stellar wallet address.");
   }
 
-  const { signTransaction } = await import("@stellar/freighter-api");
+  const { getStellarKit } = await import("./stellarWallets");
+  const kit = await getStellarKit();
   const server = getStellarServer();
 
   // Compute Stellar payment amount (max 7 decimal places on Stellar)
@@ -150,7 +151,7 @@ export async function sendStellarPayment(
   } catch {
     throw new Error(
       STELLAR_NETWORK === "testnet"
-        ? "Your Stellar Testnet account is not funded yet. Fund it via Freighter or Stellar Friendbot."
+        ? "Your Stellar Testnet account is not funded yet. Fund it via your wallet or Stellar Friendbot."
         : "Your Stellar account could not be found on mainnet."
     );
   }
@@ -173,17 +174,13 @@ export async function sendStellarPayment(
     .setTimeout(180)
     .build();
 
-  const signed = await signTransaction(tx.toXDR(), {
+  const signed = await kit.signTransaction(tx.toXDR(), {
     networkPassphrase: STELLAR_NETWORK_PASSPHRASE,
     address: sourceAddress,
   });
 
-  if (signed.error) {
-    throw new Error(signed.error.message || "Transaction rejected in Freighter wallet.");
-  }
-
   if (!signed.signedTxXdr) {
-    throw new Error("No signed transaction returned from Freighter.");
+    throw new Error("Transaction was cancelled or not signed by wallet.");
   }
 
   const signedTx = TransactionBuilder.fromXDR(

@@ -26,7 +26,6 @@ import { useCart } from "@/contexts/CartContext";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   STELLAR_NETWORK,
-  STELLAR_TREASURY_ADDRESS,
   StellarPaymentAsset,
   fetchXlmUsdRate,
   isStellarTreasuryConfigured,
@@ -49,7 +48,7 @@ type CheckoutStep =
 export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
   const router = useRouter();
   const { items, totalUsd, totalNgn, clearCart, removeItem } = useCart();
-  const { stellarAddress, isStellarConnected, connectStellar, disconnectStellar } = useAuth();
+  const { stellarAddress, stellarWalletName, isStellarConnected, connectStellar, disconnectStellar } = useAuth();
 
   // Multi-step state
   const [step, setStep] = useState<CheckoutStep>("email");
@@ -57,9 +56,6 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
   // Stellar payment state
   const [stellarAsset, setStellarAsset] = useState<StellarPaymentAsset>("USDC");
   const [xlmUsdRate, setXlmUsdRate] = useState<number>(0.25);
-  const [showManualPay, setShowManualPay] = useState(false);
-  const [manualTxHash, setManualTxHash] = useState("");
-  const [copiedTreasury, setCopiedTreasury] = useState(false);
 
   // Step 1: Customer details
   const [email, setEmail] = useState("");
@@ -105,7 +101,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
   // Fetch live XLM/USD rate when modal opens
   useEffect(() => {
     if (isOpen) {
-      fetchXlmUsdRate().then(setXlmUsdRate).catch(() => {});
+      fetchXlmUsdRate().then(setXlmUsdRate).catch(() => { });
     }
   }, [isOpen]);
 
@@ -183,17 +179,19 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     return orderRefs.filter(Boolean).join(", ") || txHash.slice(0, 10).toUpperCase();
   };
 
-  const handleConnectFreighter = async () => {
+  const handleConnectStellarWallet = async () => {
     setPaymentError(null);
     try {
       await connectStellar();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Could not connect Freighter wallet.";
-      setPaymentError(msg);
+      const msg = err instanceof Error ? err.message : "Could not connect Stellar wallet.";
+      if (!msg.toLowerCase().includes("closed") && !msg.toLowerCase().includes("cancel")) {
+        setPaymentError(msg);
+      }
     }
   };
 
-  // Perform Stellar payment via Freighter (or simulated test if treasury isn't configured)
+  // Perform Stellar payment via the connected Stellar wallet
   const handleExecutePayment = async () => {
     setIsPaying(true);
     setPaymentError(null);
@@ -221,12 +219,8 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
         setStep("pending");
         const refs = await submitTopupOrders(result.hash);
         setOrderRef(refs);
-      } else if (showManualPay && manualTxHash.trim()) {
-        setStep("pending");
-        const refs = await submitTopupOrders(manualTxHash.trim());
-        setOrderRef(refs);
       } else {
-        // Simulated test fulfillment when treasury isn't set or demo mode
+        // Simulated test fulfillment when treasury isn't set yet
         const simHash = `SIM-${Date.now().toString(16)}`;
         setStep("pending");
         const refs = await submitTopupOrders(simHash).catch(
@@ -247,7 +241,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
 
       setStep("payment_method");
       if (isUserRejected) {
-        setPaymentError("Transaction cancelled in Freighter wallet. You can try again whenever you're ready.");
+        setPaymentError("Transaction cancelled in wallet. You can try again whenever you're ready.");
       } else {
         console.error(err);
         setPaymentError(
@@ -585,26 +579,23 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                               key={assetOption}
                               type="button"
                               onClick={() => setStellarAsset(assetOption)}
-                              className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                                selected
+                              className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${selected
                                   ? "border-slate-900 bg-slate-900 text-white shadow-xs"
                                   : "border-slate-200 bg-slate-50 hover:border-slate-300 text-slate-900"
-                              }`}
+                                }`}
                             >
                               <div className="flex items-center justify-between">
                                 <span className="text-sm font-extrabold">{assetOption}</span>
                                 <span
-                                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                                    selected ? "bg-white/15 text-white" : "bg-slate-200 text-slate-600"
-                                  }`}
+                                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${selected ? "bg-white/15 text-white" : "bg-slate-200 text-slate-600"
+                                    }`}
                                 >
                                   Stellar
                                 </span>
                               </div>
                               <div
-                                className={`text-xs mt-1 font-mono ${
-                                  selected ? "text-emerald-300" : "text-slate-600"
-                                }`}
+                                className={`text-xs mt-1 font-mono ${selected ? "text-emerald-300" : "text-slate-600"
+                                  }`}
                               >
                                 {subLabel}
                               </div>
@@ -625,7 +616,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                             Connect your Stellar wallet
                           </h3>
                           <p className="text-xs text-slate-500 mt-1">
-                            Connect Freighter for 1-click settlement (~5s finality, near-zero fees)
+                            Supports Freighter, Lobstr, xBull, Albedo, Rabet, Hana &amp; more
                           </p>
                         </div>
 
@@ -635,102 +626,23 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                           </div>
                         )}
 
-                        <div className="pt-1 flex flex-col items-center gap-2.5">
+                        <div className="pt-1 flex flex-col items-center">
                           <button
                             type="button"
-                            onClick={handleConnectFreighter}
+                            onClick={handleConnectStellarWallet}
                             className="w-full sm:w-auto min-w-[240px] py-3.5 px-8 bg-[#DE1D35] hover:bg-[#c21429] text-white font-bold text-sm rounded-none transition-all cursor-pointer shadow-xs active:scale-95 flex items-center justify-center gap-2"
                           >
                             <Wallet className="w-4 h-4" />
-                            <span>Connect Freighter Wallet</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => setShowManualPay((v) => !v)}
-                            className="text-xs font-semibold text-slate-500 hover:text-slate-900 underline underline-offset-2 cursor-pointer"
-                          >
-                            {showManualPay
-                              ? "Hide manual Stellar transfer"
-                              : "Or pay manually from Lobstr / mobile wallet"}
+                            <span>Connect Stellar Wallet</span>
                           </button>
                         </div>
-
-                        {showManualPay && (
-                          <div className="mt-3 pt-4 border-t border-slate-100 text-left space-y-3">
-                            {isStellarTreasuryConfigured() ? (
-                              <>
-                                <div className="text-xs text-slate-600">
-                                  Send exactly <strong className="text-slate-900">{displayCryptoAmount}</strong> on Stellar ({STELLAR_NETWORK}) to:
-                                </div>
-                                <div className="flex items-center justify-between gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
-                                  <span className="font-mono text-[11px] text-slate-800 break-all">
-                                    {STELLAR_TREASURY_ADDRESS}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      navigator.clipboard.writeText(STELLAR_TREASURY_ADDRESS);
-                                      setCopiedTreasury(true);
-                                      setTimeout(() => setCopiedTreasury(false), 2000);
-                                    }}
-                                    className="p-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 shrink-0 cursor-pointer"
-                                  >
-                                    {copiedTreasury ? (
-                                      <Check className="w-3.5 h-3.5 text-emerald-600" />
-                                    ) : (
-                                      <Copy className="w-3.5 h-3.5 text-slate-600" />
-                                    )}
-                                  </button>
-                                </div>
-                                <div className="text-[11px] text-slate-500">
-                                  Memo: <span className="font-mono font-bold text-slate-800">BB-{invoiceId.slice(0, 8)}</span>
-                                </div>
-                                <div>
-                                  <label className="block text-xs font-bold text-slate-800 mb-1">
-                                    Paste Stellar Transaction Hash
-                                  </label>
-                                  <input
-                                    type="text"
-                                    value={manualTxHash}
-                                    onChange={(e) => setManualTxHash(e.target.value)}
-                                    placeholder="64-character Stellar tx hash..."
-                                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono text-slate-900 focus:outline-none focus:border-slate-800"
-                                  />
-                                </div>
-                                <button
-                                  type="button"
-                                  disabled={isPaying || !manualTxHash.trim()}
-                                  onClick={handleExecutePayment}
-                                  className="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl transition-all cursor-pointer disabled:opacity-50"
-                                >
-                                  {isPaying ? "Verifying on Stellar..." : `Verify & Pay ${displayCryptoAmount}`}
-                                </button>
-                              </>
-                            ) : (
-                              <div className="space-y-3">
-                                <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3">
-                                  Stellar treasury address (`NEXT_PUBLIC_STELLAR_TREASURY`) is not set yet. You can run a simulated test checkout below.
-                                </p>
-                                <button
-                                  type="button"
-                                  disabled={isPaying}
-                                  onClick={handleExecutePayment}
-                                  className="w-full py-3 bg-[#DE1D35] hover:bg-[#c21429] text-white font-bold text-xs rounded-none transition-all cursor-pointer disabled:opacity-50"
-                                >
-                                  {isPaying ? "Processing..." : `Simulate Pay ${displayCryptoAmount}`}
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        )}
                       </div>
                     ) : (
                       <div className="p-5 sm:p-6 bg-white border border-slate-200 rounded-2xl shadow-xs space-y-5">
                         <div className="flex items-center justify-between pb-4 border-b border-slate-100">
                           <div>
                             <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                              Connected Stellar Wallet
+                              {stellarWalletName || "Connected Stellar Wallet"}
                             </div>
                             <div className="flex items-center gap-2 mt-1">
                               <span className="text-base">✦</span>
@@ -747,8 +659,15 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                             </span>
                             <button
                               type="button"
+                              onClick={handleConnectStellarWallet}
+                              className="text-xs font-bold text-slate-500 hover:text-slate-900 transition-colors cursor-pointer px-1.5 py-1"
+                            >
+                              Switch
+                            </button>
+                            <button
+                              type="button"
                               onClick={disconnectStellar}
-                              className="text-xs font-bold text-slate-500 hover:text-rose-600 transition-colors cursor-pointer px-2 py-1"
+                              className="text-xs font-bold text-slate-500 hover:text-rose-600 transition-colors cursor-pointer px-1.5 py-1"
                             >
                               Disconnect
                             </button>
@@ -771,7 +690,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                             {isPaying ? (
                               <>
                                 <Loader2 className="w-5 h-5 animate-spin" />
-                                <span>Confirming in Freighter...</span>
+                                <span>Confirming in wallet...</span>
                               </>
                             ) : (
                               <>
@@ -781,7 +700,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                             )}
                           </button>
                           <p className="text-xs text-center text-slate-500 mt-2.5 font-medium">
-                            Click to open Freighter and confirm the Stellar payment
+                            Click to approve and sign the payment in your Stellar wallet
                           </p>
                         </div>
                       </div>

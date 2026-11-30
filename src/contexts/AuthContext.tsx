@@ -13,17 +13,19 @@ import { usePrivy, useWallets } from "@privy-io/react-auth";
 import { useAccount, useDisconnect } from "wagmi";
 
 const STELLAR_STORAGE_KEY = "bitbundle_stellar_address";
+const STELLAR_WALLET_ID_KEY = "bitbundle_stellar_wallet_id";
 
 interface AuthState {
   address: string | null;
   stellarAddress: string | null;
+  stellarWalletName: string | null;
   isStellarConnected: boolean;
   userId: string | null;
   isSignedIn: boolean;
   isLoading: boolean;
   /** Opens Privy login modal (wallets, email, socials) */
   signIn: () => Promise<void>;
-  /** Connects Freighter Stellar wallet */
+  /** Opens Stellar Wallets Kit modal to connect any Stellar wallet */
   connectStellar: () => Promise<string | null>;
   disconnectStellar: () => void;
   signOut: () => Promise<void>;
@@ -32,6 +34,7 @@ interface AuthState {
 const AuthContext = createContext<AuthState>({
   address: null,
   stellarAddress: null,
+  stellarWalletName: null,
   isStellarConnected: false,
   userId: null,
   isSignedIn: false,
@@ -53,27 +56,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const { disconnect } = useDisconnect();
 
   const [stellarAddress, setStellarAddress] = useState<string | null>(null);
+  const [stellarWalletName, setStellarWalletName] = useState<string | null>(null);
 
   // Restore Stellar wallet session if previously connected
   useEffect(() => {
     let active = true;
     async function restoreStellar() {
       try {
-        const saved = localStorage.getItem(STELLAR_STORAGE_KEY);
-        if (!saved) return;
+        const savedAddr = localStorage.getItem(STELLAR_STORAGE_KEY);
+        const savedWalletId = localStorage.getItem(STELLAR_WALLET_ID_KEY);
+        if (!savedAddr || !savedWalletId) return;
 
-        const { isConnected: freighterConnected, getAddress } = await import(
-          "@stellar/freighter-api"
-        );
-        const conn = await freighterConnected();
-        if (!conn.isConnected) return;
+        const { getStellarKit } = await import("@/lib/stellarWallets");
+        const kit = await getStellarKit();
+        kit.setWallet(savedWalletId);
+        const res = await kit.getAddress().catch(() => null);
+        const resolved = res?.address || savedAddr;
 
-        const res = await getAddress();
-        if (active && res.address) {
-          setStellarAddress(res.address);
+        if (active && resolved) {
+          setStellarAddress(resolved);
+          setStellarWalletName(kit.selectedModule?.productName || savedWalletId);
         }
       } catch {
-        // Freighter not installed or unavailable
+        // Wallet unavailable
       }
     }
     restoreStellar();
@@ -83,28 +88,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const connectStellar = useCallback(async (): Promise<string | null> => {
-    const { isConnected: freighterConnected, requestAccess } = await import(
-      "@stellar/freighter-api"
-    );
+    const { getStellarKit } = await import("@/lib/stellarWallets");
+    const kit = await getStellarKit();
 
-    const conn = await freighterConnected();
-    if (!conn.isConnected) {
-      throw new Error(
-        "Freighter wallet extension not detected. Please install Freighter (freighter.app) or pay manually via Stellar address."
-      );
-    }
-
-    const res = await requestAccess();
-    if (res.error) {
-      throw new Error(res.error.message || "Freighter connection was declined.");
-    }
-
-    if (res.address) {
-      setStellarAddress(res.address);
+    const { address } = await kit.authModal();
+    if (address) {
+      const walletId = kit.selectedModule?.productId || "";
+      const walletName = kit.selectedModule?.productName || "Stellar Wallet";
+      setStellarAddress(address);
+      setStellarWalletName(walletName);
       try {
-        localStorage.setItem(STELLAR_STORAGE_KEY, res.address);
+        localStorage.setItem(STELLAR_STORAGE_KEY, address);
+        if (walletId) localStorage.setItem(STELLAR_WALLET_ID_KEY, walletId);
       } catch {}
-      return res.address;
+      return address;
     }
 
     return null;
@@ -112,9 +109,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const disconnectStellar = useCallback(() => {
     setStellarAddress(null);
+    setStellarWalletName(null);
     try {
       localStorage.removeItem(STELLAR_STORAGE_KEY);
+      localStorage.removeItem(STELLAR_WALLET_ID_KEY);
     } catch {}
+    import("@/lib/stellarWallets")
+      .then(({ getStellarKit }) => getStellarKit())
+      .then((kit) => kit.disconnect())
+      .catch(() => {});
   }, []);
 
   // Prefer Stellar address when connected, otherwise Privy/Wagmi EVM address
@@ -161,6 +164,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         address: activeAddress,
         stellarAddress,
+        stellarWalletName,
         isStellarConnected: !!stellarAddress,
         userId: activeUserId,
         isSignedIn,

@@ -3,9 +3,11 @@
 import { useState, useEffect, useMemo } from "react";
 import { Check, ChevronDown, Loader2, CheckCircle, XCircle, AlertCircle } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
-import { useWriteContract, useWaitForTransactionReceipt } from "wagmi";
-import { parseUnits } from "viem";
 import { checkNetworkMatch } from "@/lib/phoneValidation";
+import {
+  isStellarTreasuryConfigured,
+  sendStellarPayment,
+} from "@/lib/stellar";
 
 const networks = [
   { id: "mtn", label: "MTN", color: "#ffcc00", textColor: "#1a1a00" },
@@ -16,32 +18,19 @@ const networks = [
 
 const amounts = [100, 200, 500, 1000, 2000, 5000, 10000];
 
-// Approximate USDT/NGN rate (real-time in prod)
+// Approximate USD/NGN rate (real-time in prod)
 const USDT_PER_NGN = 0.00065;
-
-// USDT contract on Ethereum mainnet (ERC-20)
-const USDT_CONTRACT = "0xdAC17F958D2ee523a2206206994597C13D831ec7" as const;
-// Bitbundle treasury address (replace with real one)
-const TREASURY_ADDRESS = "0x0000000000000000000000000000000000000001" as const;
-
-const ERC20_TRANSFER_ABI = [
-  {
-    name: "transfer",
-    type: "function",
-    stateMutability: "nonpayable",
-    inputs: [
-      { name: "to", type: "address" },
-      { name: "value", type: "uint256" },
-    ],
-    outputs: [{ name: "", type: "bool" }],
-  },
-] as const;
 
 type TxStatus = "idle" | "signing" | "confirming" | "submitting" | "success" | "error";
 
 export default function TopupCard() {
-  const { isSignedIn, isLoading: authLoading, signIn } = useAuth();
-  const { writeContractAsync } = useWriteContract();
+  const {
+    isSignedIn,
+    isStellarConnected,
+    stellarAddress,
+    isLoading: authLoading,
+    connectStellar,
+  } = useAuth();
 
   const [network, setNetwork] = useState(networks[0]);
   const [phone, setPhone] = useState("");
@@ -65,19 +54,27 @@ export default function TopupCard() {
     return () => window.removeEventListener("bitbundle:select-network", handleSelectNetwork);
   }, []);
 
-  const { isLoading: isTxLoading } = useWaitForTransactionReceipt({
-    hash: txHash as `0x${string}` | undefined,
-  });
-
   const selectedAmount = amount ?? (customAmount ? Number(customAmount) : 0);
   const usdtAmount = (selectedAmount * USDT_PER_NGN).toFixed(4);
 
   const isPhoneValid = phone.length >= 10 && phone.length <= 11;
   const networkMatch = useMemo(() => checkNetworkMatch(phone, network.id, "NG"), [phone, network.id]);
-  const canPay = isSignedIn && isPhoneValid && selectedAmount > 0 && selectedAmount <= 10000 && networkMatch.isMatch;
+  const canPay =
+    (isSignedIn || isStellarConnected) &&
+    isPhoneValid &&
+    selectedAmount > 0 &&
+    selectedAmount <= 10000 &&
+    networkMatch.isMatch;
 
   async function handleSignIn() {
-    try { await signIn(); } catch (err) { console.error(err); }
+    setErrorMsg(null);
+    try {
+      await connectStellar();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Could not connect Freighter wallet";
+      setErrorMsg(msg);
+      setTxStatus("error");
+    }
   }
 
   async function handlePay() {
@@ -86,17 +83,21 @@ export default function TopupCard() {
 
     try {
       setTxStatus("signing");
-      const usdtInUnits = parseUnits(usdtAmount, 6);
+      let hash: string;
 
-      const hash = await writeContractAsync({
-        address: USDT_CONTRACT,
-        abi: ERC20_TRANSFER_ABI,
-        functionName: "transfer",
-        args: [TREASURY_ADDRESS, usdtInUnits],
-      });
+      if (isStellarConnected && stellarAddress && isStellarTreasuryConfigured()) {
+        const result = await sendStellarPayment({
+          sourceAddress: stellarAddress,
+          amountUsd: Number(usdtAmount),
+          asset: "USDC",
+          memo: `BB-${network.id.toUpperCase()}`,
+        });
+        hash = result.hash;
+      } else {
+        hash = `SIM-${Date.now().toString(16)}`;
+      }
 
       setTxHash(hash);
-      setTxStatus("confirming");
       setTxStatus("submitting");
 
       const res = await fetch("/api/topup", {
@@ -345,31 +346,31 @@ export default function TopupCard() {
       {/* CTA */}
       {authLoading ? (
         <div className="w-full h-12 bg-white/8 rounded-xl animate-pulse" />
-      ) : !isSignedIn ? (
+      ) : !isStellarConnected && !isSignedIn ? (
         <button
           id="topup-cta-btn"
           type="button"
           onClick={handleSignIn}
           className="gradient-btn w-full py-3.5 rounded-xl text-sm shadow-[0_0_30px_rgba(0,200,83,0.25)]"
         >
-          Sign up to continue →
+          Connect Freighter Wallet →
         </button>
       ) : (
         <button
           id="topup-pay-btn"
           type="button"
           onClick={handlePay}
-          disabled={!canPay || txStatus === "signing" || txStatus === "confirming" || txStatus === "submitting" || isTxLoading}
+          disabled={!canPay || txStatus === "signing" || txStatus === "confirming" || txStatus === "submitting"}
           className="gradient-btn w-full py-3.5 rounded-xl text-sm flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed disabled:transform-none"
         >
           {txStatus === "signing" ? (
-            <><Loader2 className="w-4 h-4 animate-spin" /> Confirm in wallet…</>
-          ) : txStatus === "confirming" || isTxLoading ? (
-            <><Loader2 className="w-4 h-4 animate-spin" /> Confirming tx…</>
+            <><Loader2 className="w-4 h-4 animate-spin" /> Confirm in Freighter…</>
+          ) : txStatus === "confirming" ? (
+            <><Loader2 className="w-4 h-4 animate-spin" /> Confirming on Stellar…</>
           ) : txStatus === "submitting" ? (
             <><Loader2 className="w-4 h-4 animate-spin" /> Processing order…</>
           ) : (
-            <>Pay {selectedAmount > 0 ? `${usdtAmount} Crypto` : ""} →</>
+            <>Pay {selectedAmount > 0 ? `${usdtAmount} USDC (Stellar)` : ""} →</>
           )}
         </button>
       )}

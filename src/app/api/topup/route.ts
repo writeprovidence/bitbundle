@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { enqueueAirtimeFulfillment } from "@/lib/queue";
 import { sendReceiptEmail } from "@/lib/resend";
+import { verifyStellarPayment } from "@/lib/stellar";
 
 export const dynamic = "force-dynamic";
 
@@ -60,6 +61,15 @@ export async function POST(request: NextRequest) {
       return Response.json(
         { error: "Maximum airtime purchase is 10,000 NGN" },
         { status: 400 }
+      );
+    }
+
+    // Verify Stellar payment on Horizon when treasury is configured
+    const verification = await verifyStellarPayment(txHash);
+    if (!verification.verified) {
+      return Response.json(
+        { error: verification.reason || "Stellar payment verification failed" },
+        { status: 402 }
       );
     }
 

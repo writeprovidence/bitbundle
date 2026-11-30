@@ -24,24 +24,14 @@ import {
 } from "lucide-react";
 import { useCart } from "@/contexts/CartContext";
 import { useAuth } from "@/contexts/AuthContext";
-import { useAccount, useWriteContract } from "wagmi";
-import { parseUnits } from "viem";
-
-const USDT_CONTRACT = "0xdAC17F958D2ee523a2206206994597C13D831ec7" as const;
-const TREASURY_ADDRESS = "0x0000000000000000000000000000000000000001" as const;
-
-const ERC20_TRANSFER_ABI = [
-  {
-    name: "transfer",
-    type: "function",
-    stateMutability: "nonpayable",
-    inputs: [
-      { name: "to", type: "address" },
-      { name: "value", type: "uint256" },
-    ],
-    outputs: [{ name: "", type: "bool" }],
-  },
-] as const;
+import {
+  STELLAR_NETWORK,
+  STELLAR_TREASURY_ADDRESS,
+  StellarPaymentAsset,
+  fetchXlmUsdRate,
+  isStellarTreasuryConfigured,
+  sendStellarPayment,
+} from "@/lib/stellar";
 
 interface CheckoutModalProps {
   isOpen: boolean;
@@ -59,17 +49,20 @@ type CheckoutStep =
 export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
   const router = useRouter();
   const { items, totalUsd, totalNgn, clearCart, removeItem } = useCart();
-  const { isSignedIn, address, signIn } = useAuth();
-  const { isConnected, address: wagmiAddress } = useAccount();
-  const activeAddress = address || wagmiAddress;
-  const isWalletConnected = isSignedIn || isConnected;
-  const { writeContractAsync } = useWriteContract();
+  const { stellarAddress, isStellarConnected, connectStellar, disconnectStellar } = useAuth();
 
   // Multi-step state
   const [step, setStep] = useState<CheckoutStep>("email");
 
+  // Stellar payment state
+  const [stellarAsset, setStellarAsset] = useState<StellarPaymentAsset>("USDC");
+  const [xlmUsdRate, setXlmUsdRate] = useState<number>(0.25);
+  const [showManualPay, setShowManualPay] = useState(false);
+  const [manualTxHash, setManualTxHash] = useState("");
+  const [copiedTreasury, setCopiedTreasury] = useState(false);
+
   // Step 1: Customer details
-  const [email, setEmail] = useState("phweb3connect@gmail.com");
+  const [email, setEmail] = useState("");
   const [sendDeals, setSendDeals] = useState(false);
   const [isSendAsGift, setIsSendAsGift] = useState(false);
 
@@ -108,6 +101,13 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
       setInvoiceId(`${Math.random().toString(36).substring(2, 10)}-${Math.random().toString(36).substring(2, 6)}-4192-b901-${Math.random().toString(36).substring(2, 14)}`);
     }
   }, [invoiceId]);
+
+  // Fetch live XLM/USD rate when modal opens
+  useEffect(() => {
+    if (isOpen) {
+      fetchXlmUsdRate().then(setXlmUsdRate).catch(() => {});
+    }
+  }, [isOpen]);
 
   // Lock body scroll when modal is open so page stays completely static
   useEffect(() => {
@@ -148,7 +148,52 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     setStep("pay");
   };
 
-  // Perform actual or simulated Web3 payment
+  const xlmAmount = totalUsd / (xlmUsdRate || 0.25);
+  const displayCryptoAmount =
+    stellarAsset === "XLM"
+      ? `${xlmAmount.toFixed(2)} XLM`
+      : `$${totalUsd.toFixed(2)} USDC`;
+
+  const submitTopupOrders = async (txHash: string) => {
+    const orderRefs = await Promise.all(
+      items.map(async (item, i) => {
+        const itemTxHash = items.length > 1 ? `${txHash}-${i}` : txHash;
+        const res = await fetch("/api/topup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            network: item?.networkId || "mtn",
+            phoneNumber: item?.phoneNumber?.replace(/\D/g, "") || "2348000000000",
+            amountNgn: item.amountNgn,
+            amountUsdt: Number(item.amountUsd.toFixed(4)),
+            txHash: itemTxHash,
+            email: email.trim() || undefined,
+            topupType: item.topupType || "airtime",
+            dataPlanName: item.dataPlan?.name,
+          }),
+        });
+        if (!res.ok) {
+          const errData = (await res.json().catch(() => ({}))) as { error?: string };
+          throw new Error(errData.error || "Order verification failed");
+        }
+        const data = await res.json();
+        return data.orderId || itemTxHash.slice(0, 10).toUpperCase();
+      })
+    );
+    return orderRefs.filter(Boolean).join(", ") || txHash.slice(0, 10).toUpperCase();
+  };
+
+  const handleConnectFreighter = async () => {
+    setPaymentError(null);
+    try {
+      await connectStellar();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Could not connect Freighter wallet.";
+      setPaymentError(msg);
+    }
+  };
+
+  // Perform Stellar payment via Freighter (or simulated test if treasury isn't configured)
   const handleExecutePayment = async () => {
     setIsPaying(true);
     setPaymentError(null);
@@ -164,53 +209,31 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     );
 
     try {
-      if (isSignedIn) {
-        const usdtUnits = parseUnits(totalUsd.toFixed(6), 6);
-        const hash = await writeContractAsync({
-          address: USDT_CONTRACT,
-          abi: ERC20_TRANSFER_ABI,
-          functionName: "transfer",
-          args: [TREASURY_ADDRESS, usdtUnits],
+      if (isStellarConnected && stellarAddress && isStellarTreasuryConfigured()) {
+        const result = await sendStellarPayment({
+          sourceAddress: stellarAddress,
+          amountUsd: totalUsd,
+          asset: stellarAsset,
+          memo: `BB-${invoiceId.slice(0, 8)}`,
+          xlmUsdRate,
         });
 
-        // Only show pending once user approves in wallet and tx is broadcast
         setStep("pending");
-
-        // Submit items to backend /api/topup
-        const orderRefs = await Promise.all(
-          items.map(async (item, i) => {
-            const itemTxHash = items.length > 1 ? `${hash}-${i}` : hash;
-            try {
-              const res = await fetch("/api/topup", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  network: item?.networkId || "mtn",
-                  phoneNumber: item?.phoneNumber?.replace(/\D/g, "") || "2348000000000",
-                  amountNgn: item.amountNgn,
-                  amountUsdt: Number(item.amountUsd.toFixed(4)),
-                  txHash: itemTxHash,
-                  email: email.trim() || undefined,
-                  topupType: item.topupType || "airtime",
-                  dataPlanName: item.dataPlan?.name,
-                }),
-              });
-              if (res.ok) {
-                const data = await res.json();
-                return data.orderId || itemTxHash.slice(0, 10).toUpperCase();
-              }
-            } catch {
-              // fallback
-            }
-            return itemTxHash.slice(0, 10).toUpperCase();
-          })
-        );
-        setOrderRef(orderRefs.filter(Boolean).join(", ") || hash.slice(0, 10).toUpperCase());
+        const refs = await submitTopupOrders(result.hash);
+        setOrderRef(refs);
+      } else if (showManualPay && manualTxHash.trim()) {
+        setStep("pending");
+        const refs = await submitTopupOrders(manualTxHash.trim());
+        setOrderRef(refs);
       } else {
-        // Instant simulated fulfillment for demo/test
+        // Simulated test fulfillment when treasury isn't set or demo mode
+        const simHash = `SIM-${Date.now().toString(16)}`;
         setStep("pending");
-        await new Promise((resolve) => setTimeout(resolve, 3200));
-        setOrderRef(`BB-${Math.random().toString(36).substring(2, 8).toUpperCase()}`);
+        const refs = await submitTopupOrders(simHash).catch(
+          () => `BB-${Math.random().toString(36).substring(2, 8).toUpperCase()}`
+        );
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        setOrderRef(refs);
       }
 
       setStep("completed");
@@ -218,18 +241,18 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err || "");
       const isUserRejected =
-        message.includes("User rejected") ||
-        message.includes("denied transaction signature") ||
-        message.includes("User denied");
+        message.includes("User declined") ||
+        message.includes("rejected") ||
+        message.includes("cancelled");
 
+      setStep("payment_method");
       if (isUserRejected) {
-        // User cancelled in their wallet - polite feedback without dev overlay
-        setPaymentError("Transaction cancelled in wallet. You can try again whenever you're ready.");
+        setPaymentError("Transaction cancelled in Freighter wallet. You can try again whenever you're ready.");
       } else {
         console.error(err);
         setPaymentError(
-          message.length > 120
-            ? "Payment could not be completed. Please check your wallet balance and network."
+          message.length > 140
+            ? "Stellar payment could not be completed. Please check your wallet balance and trustline."
             : message
         );
       }
@@ -290,11 +313,11 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
 
           <div className="flex items-center gap-3">
             {/* Wallet Address chip if connected */}
-            {isSignedIn && address && (
+            {isStellarConnected && stellarAddress && (
               <div className="px-3 py-1 bg-white border border-slate-200 rounded-full text-xs font-mono font-semibold text-slate-700 shadow-2xs flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-500" />
                 <span>
-                  {address.slice(0, 6)}••••{address.slice(-4)}
+                  {stellarAddress.slice(0, 6)}••••{stellarAddress.slice(-4)}
                 </span>
               </div>
             )}
@@ -542,154 +565,227 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                   </div>
                 )}
 
-                {/* ── STEP 2: PAYMENT & WALLET CONNECTION ── */}
+                {/* ── STEP 2: STELLAR PAYMENT & WALLET CONNECTION ── */}
                 {step === "payment_method" && (
-                  <div className="animate-in fade-in duration-150">
-                    {/* Wallet Connection / Pay Action */}
-                    <div>
-                      {!isWalletConnected ? (
-                        <div className="p-6 sm:p-8 bg-white border border-slate-200 rounded-2xl text-center space-y-4 shadow-xs">
-                          <div className="w-14 h-14 mx-auto rounded-full bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-700 shadow-xs">
-                            <Wallet className="w-7 h-7 stroke-[1.75]" />
-                          </div>
-                          <div>
-                            <h3 className="text-base font-bold text-slate-900">
-                              Connect your wallet
-                            </h3>
-
-                          </div>
-
-                          <div className="pt-2 flex flex-col items-center">
+                  <div className="animate-in fade-in duration-150 space-y-4">
+                    {/* Asset selector: USDC on Stellar vs XLM */}
+                    <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+                      <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2.5">
+                        Pay with Stellar ({STELLAR_NETWORK === "public" ? "Mainnet" : "Testnet"})
+                      </div>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        {(["USDC", "XLM"] as StellarPaymentAsset[]).map((assetOption) => {
+                          const selected = stellarAsset === assetOption;
+                          const subLabel =
+                            assetOption === "USDC"
+                              ? `$${totalUsd.toFixed(2)} USDC`
+                              : `${xlmAmount.toFixed(2)} XLM`;
+                          return (
                             <button
+                              key={assetOption}
                               type="button"
-                              onClick={() => signIn()}
-                              className="w-full sm:w-auto min-w-[220px] py-3.5 px-8 bg-[#DE1D35] hover:bg-[#c21429] text-white font-bold text-sm rounded-none transition-all cursor-pointer shadow-xs active:scale-95 flex items-center justify-center gap-2"
+                              onClick={() => setStellarAsset(assetOption)}
+                              className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                                selected
+                                  ? "border-slate-900 bg-slate-900 text-white shadow-xs"
+                                  : "border-slate-200 bg-slate-50 hover:border-slate-300 text-slate-900"
+                              }`}
                             >
-                              <Wallet className="w-4 h-4" />
-                              <span>Connect Wallet</span>
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="p-5 sm:p-6 bg-white border border-slate-200 rounded-2xl shadow-xs space-y-5">
-                          <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                            <div>
-                              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                                Connected Wallet
-                              </div>
-                              <div className="flex items-center gap-2 mt-1">
-                                <span className="text-base">🦊</span>
-                                <span className="font-mono text-sm font-bold text-slate-900">
-                                  {activeAddress
-                                    ? `${activeAddress.slice(0, 6)}••••${activeAddress.slice(-4)}`
-                                    : "0xb404••••ea49"}
+                              <div className="flex items-center justify-between">
+                                <span className="text-sm font-extrabold">{assetOption}</span>
+                                <span
+                                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                    selected ? "bg-white/15 text-white" : "bg-slate-200 text-slate-600"
+                                  }`}
+                                >
+                                  Stellar
                                 </span>
                               </div>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
-                                Base Ready
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => signIn()}
-                                className="text-xs font-bold text-slate-500 hover:text-rose-600 transition-colors cursor-pointer px-2 py-1"
+                              <div
+                                className={`text-xs mt-1 font-mono ${
+                                  selected ? "text-emerald-300" : "text-slate-600"
+                                }`}
                               >
-                                Change
-                              </button>
+                                {subLabel}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Wallet Connection / Pay Action */}
+                    {!isStellarConnected ? (
+                      <div className="p-6 sm:p-7 bg-white border border-slate-200 rounded-2xl text-center space-y-4 shadow-xs">
+                        <div className="w-14 h-14 mx-auto rounded-full bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-700 shadow-xs">
+                          <Wallet className="w-7 h-7 stroke-[1.75]" />
+                        </div>
+                        <div>
+                          <h3 className="text-base font-bold text-slate-900">
+                            Connect your Stellar wallet
+                          </h3>
+                          <p className="text-xs text-slate-500 mt-1">
+                            Connect Freighter for 1-click settlement (~5s finality, near-zero fees)
+                          </p>
+                        </div>
+
+                        {paymentError && (
+                          <div className="p-3 bg-amber-50 border border-amber-200/80 rounded-xl text-xs font-semibold text-amber-900 leading-relaxed text-center animate-in fade-in">
+                            {paymentError}
+                          </div>
+                        )}
+
+                        <div className="pt-1 flex flex-col items-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={handleConnectFreighter}
+                            className="w-full sm:w-auto min-w-[240px] py-3.5 px-8 bg-[#DE1D35] hover:bg-[#c21429] text-white font-bold text-sm rounded-none transition-all cursor-pointer shadow-xs active:scale-95 flex items-center justify-center gap-2"
+                          >
+                            <Wallet className="w-4 h-4" />
+                            <span>Connect Freighter Wallet</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setShowManualPay((v) => !v)}
+                            className="text-xs font-semibold text-slate-500 hover:text-slate-900 underline underline-offset-2 cursor-pointer"
+                          >
+                            {showManualPay
+                              ? "Hide manual Stellar transfer"
+                              : "Or pay manually from Lobstr / mobile wallet"}
+                          </button>
+                        </div>
+
+                        {showManualPay && (
+                          <div className="mt-3 pt-4 border-t border-slate-100 text-left space-y-3">
+                            {isStellarTreasuryConfigured() ? (
+                              <>
+                                <div className="text-xs text-slate-600">
+                                  Send exactly <strong className="text-slate-900">{displayCryptoAmount}</strong> on Stellar ({STELLAR_NETWORK}) to:
+                                </div>
+                                <div className="flex items-center justify-between gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+                                  <span className="font-mono text-[11px] text-slate-800 break-all">
+                                    {STELLAR_TREASURY_ADDRESS}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      navigator.clipboard.writeText(STELLAR_TREASURY_ADDRESS);
+                                      setCopiedTreasury(true);
+                                      setTimeout(() => setCopiedTreasury(false), 2000);
+                                    }}
+                                    className="p-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 shrink-0 cursor-pointer"
+                                  >
+                                    {copiedTreasury ? (
+                                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                    ) : (
+                                      <Copy className="w-3.5 h-3.5 text-slate-600" />
+                                    )}
+                                  </button>
+                                </div>
+                                <div className="text-[11px] text-slate-500">
+                                  Memo: <span className="font-mono font-bold text-slate-800">BB-{invoiceId.slice(0, 8)}</span>
+                                </div>
+                                <div>
+                                  <label className="block text-xs font-bold text-slate-800 mb-1">
+                                    Paste Stellar Transaction Hash
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={manualTxHash}
+                                    onChange={(e) => setManualTxHash(e.target.value)}
+                                    placeholder="64-character Stellar tx hash..."
+                                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono text-slate-900 focus:outline-none focus:border-slate-800"
+                                  />
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={isPaying || !manualTxHash.trim()}
+                                  onClick={handleExecutePayment}
+                                  className="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl transition-all cursor-pointer disabled:opacity-50"
+                                >
+                                  {isPaying ? "Verifying on Stellar..." : `Verify & Pay ${displayCryptoAmount}`}
+                                </button>
+                              </>
+                            ) : (
+                              <div className="space-y-3">
+                                <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3">
+                                  Stellar treasury address (`NEXT_PUBLIC_STELLAR_TREASURY`) is not set yet. You can run a simulated test checkout below.
+                                </p>
+                                <button
+                                  type="button"
+                                  disabled={isPaying}
+                                  onClick={handleExecutePayment}
+                                  className="w-full py-3 bg-[#DE1D35] hover:bg-[#c21429] text-white font-bold text-xs rounded-none transition-all cursor-pointer disabled:opacity-50"
+                                >
+                                  {isPaying ? "Processing..." : `Simulate Pay ${displayCryptoAmount}`}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="p-5 sm:p-6 bg-white border border-slate-200 rounded-2xl shadow-xs space-y-5">
+                        <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+                          <div>
+                            <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                              Connected Stellar Wallet
+                            </div>
+                            <div className="flex items-center gap-2 mt-1">
+                              <span className="text-base">✦</span>
+                              <span className="font-mono text-sm font-bold text-slate-900">
+                                {stellarAddress
+                                  ? `${stellarAddress.slice(0, 6)}••••${stellarAddress.slice(-4)}`
+                                  : ""}
+                              </span>
                             </div>
                           </div>
-
-                          {paymentError && (
-                            <div className="p-3 bg-amber-50 border border-amber-200/80 rounded-xl text-xs font-semibold text-amber-900 leading-relaxed text-center animate-in fade-in">
-                              {paymentError}
-                            </div>
-                          )}
-
-                          <div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
+                              Stellar {STELLAR_NETWORK === "public" ? "Mainnet" : "Testnet"}
+                            </span>
                             <button
                               type="button"
-                              disabled={isPaying}
-                              onClick={handleExecutePayment}
-                              className="w-full py-4 bg-[#DE1D35] hover:bg-[#c21429] text-white font-extrabold text-sm sm:text-base rounded-none shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98 disabled:opacity-50"
+                              onClick={disconnectStellar}
+                              className="text-xs font-bold text-slate-500 hover:text-rose-600 transition-colors cursor-pointer px-2 py-1"
                             >
-                              {isPaying ? (
-                                <>
-                                  <Loader2 className="w-5 h-5 animate-spin" />
-                                  <span>Confirming in wallet...</span>
-                                </>
-                              ) : (
-                                <>
-                                  <span>Pay ${totalUsd.toFixed(2)} USDT</span>
-                                  <ArrowRight className="w-4 h-4" />
-                                </>
-                              )}
+                              Disconnect
                             </button>
-                            <p className="text-xs text-center text-slate-500 mt-2.5 font-medium">
-                              Click to open your wallet and confirm the payment
-                            </p>
                           </div>
                         </div>
-                      )}
-                    </div>
-                  </div>
-                )}
 
-                {/* ── STEP 3: PAY WITH ETH ON BASE ── */}
-                {step === "pay" && (
-                  <div className="space-y-6 animate-in fade-in duration-150">
-                    {/* Connected Wallet Box */}
-                    <div className="p-5 sm:p-6 bg-white border border-slate-200 rounded-2xl shadow-xs space-y-4">
-                      <div className="flex items-center justify-between">
+                        {paymentError && (
+                          <div className="p-3 bg-amber-50 border border-amber-200/80 rounded-xl text-xs font-semibold text-amber-900 leading-relaxed text-center animate-in fade-in">
+                            {paymentError}
+                          </div>
+                        )}
+
                         <div>
-                          <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                            Connected
-                          </div>
-                          <div className="flex items-center gap-2 mt-1">
-                            <span className="text-sm">🦊</span>
-                            <span className="font-mono text-sm font-bold text-slate-900">
-                              {isSignedIn && address ? `${address.slice(0, 6)}••••${address.slice(-4)}` : "0xb404••••ea49"}
-                            </span>
-                          </div>
+                          <button
+                            type="button"
+                            disabled={isPaying}
+                            onClick={handleExecutePayment}
+                            className="w-full py-4 bg-[#DE1D35] hover:bg-[#c21429] text-white font-extrabold text-sm sm:text-base rounded-none shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98 disabled:opacity-50"
+                          >
+                            {isPaying ? (
+                              <>
+                                <Loader2 className="w-5 h-5 animate-spin" />
+                                <span>Confirming in Freighter...</span>
+                              </>
+                            ) : (
+                              <>
+                                <span>Pay {displayCryptoAmount}</span>
+                                <ArrowRight className="w-4 h-4" />
+                              </>
+                            )}
+                          </button>
+                          <p className="text-xs text-center text-slate-500 mt-2.5 font-medium">
+                            Click to open Freighter and confirm the Stellar payment
+                          </p>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => signIn()}
-                          className="px-3 py-1 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-full transition-colors cursor-pointer"
-                        >
-                          Disconnect
-                        </button>
                       </div>
-
-                      {paymentError && (
-                        <div className="p-3 bg-amber-50 border border-amber-200/80 rounded-xl text-xs font-semibold text-amber-900 leading-relaxed text-center animate-in fade-in">
-                          {paymentError}
-                        </div>
-                      )}
-
-                      <div className="pt-2">
-                        <button
-                          type="button"
-                          disabled={isPaying}
-                          onClick={handleExecutePayment}
-                          className="w-full py-4 bg-[#DE1D35] hover:bg-[#c21429] text-white font-extrabold text-sm sm:text-base rounded-none shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98 disabled:opacity-50"
-                        >
-                          {isPaying ? (
-                            <>
-                              <Loader2 className="w-5 h-5 animate-spin" />
-                              <span>Confirming in wallet...</span>
-                            </>
-                          ) : (
-                            <>
-                              <span>🦊 Pay with MetaMask</span>
-                            </>
-                          )}
-                        </button>
-                        <p className="text-xs text-center text-slate-500 mt-2.5 font-medium">
-                          Please open your wallet to confirm the payment
-                        </p>
-                      </div>
-                    </div>
+                    )}
                   </div>
                 )}
 
@@ -698,10 +794,10 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                   <div className="py-12 text-center flex flex-col items-center space-y-4 animate-in fade-in duration-200">
                     <div className="w-16 h-16 rounded-full border-4 border-slate-200 border-t-[#00F0A0] animate-spin mb-2" />
                     <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-                      Payment Pending
+                      Confirming on Stellar
                     </h2>
                     <p className="text-sm text-slate-600 max-w-md leading-relaxed">
-                      We have detected your payment of <strong className="text-slate-900">${totalUsd.toFixed(2)} USDT</strong> and are waiting for it to be confirmed on the network. We will send you an email once confirmed.
+                      We have submitted your payment of <strong className="text-slate-900">{displayCryptoAmount}</strong> on Stellar and are fulfilling your order. We will send you an email once confirmed.
                     </p>
                   </div>
                 )}

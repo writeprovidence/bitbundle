@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { Loader2, RefreshCw, ShoppingBag } from "lucide-react";
+import { getStellarTxUrl } from "@/lib/stellar";
 
 interface Order {
   id: string;
@@ -166,7 +167,7 @@ export function OrderHistory() {
                   </td>
                   <td className="px-6 py-4">
                     <a
-                      href={`https://etherscan.io/tx/${order.tx_hash}`}
+                      href={getStellarTxUrl(order.tx_hash)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-xs font-mono text-green-600 hover:underline"
@@ -209,7 +210,7 @@ export function OrderHistory() {
                   })}
                   {" · "}
                   <a
-                    href={`https://etherscan.io/tx/${order.tx_hash}`}
+                    href={getStellarTxUrl(order.tx_hash)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-green-600 hover:underline font-mono"

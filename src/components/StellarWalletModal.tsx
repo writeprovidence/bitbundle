@@ -156,7 +156,10 @@ export default function StellarWalletModal({
                         {wallet.name}
                       </div>
                       <div className="text-[11px] text-slate-500">
-                        {wallet.isAvailable ? "Ready to connect" : "Not detected — click to install"}
+                        {wallet.subtitle ||
+                          (wallet.isAvailable
+                            ? "Ready to connect"
+                            : "Not detected — click to install")}
                       </div>
                     </div>
                   </div>

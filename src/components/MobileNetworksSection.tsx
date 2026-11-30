@@ -118,10 +118,10 @@ export default function MobileNetworksSection() {
   return (
     <section className="bg-[#FAFAFA] text-gray-900 pt-28 pb-32 sm:pt-36 sm:pb-40 lg:pt-44 lg:pb-48 min-h-[750px] lg:min-h-[850px] flex flex-col justify-center">
       <div className="container-page max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
-        
+
         {/* Top Header Row: Title & See all on Left, Telecom Photo on Right */}
         <div className="grid grid-cols-1 md:grid-cols-12 gap-8 lg:gap-12 items-center mb-14 sm:mb-16 lg:mb-20">
-          
+
           {/* Left: Heading and See all link */}
           <div className="md:col-span-6 lg:col-span-6 flex flex-col justify-center">
             <h2 className="font-tosh font-extrabold text-3xl sm:text-4xl lg:text-[44px] tracking-tight text-[#071F18] leading-[1.15] mb-4">
@@ -168,13 +168,11 @@ export default function MobileNetworksSection() {
               >
                 {/* Visual Card Canvas with rounded corners & shadow */}
                 <div
-                  className={`relative w-full aspect-[16/10] sm:aspect-[4/3] rounded-2xl flex items-center justify-center ${
-                    ["mtn", "vodacom", "safaricom", "telkom", "cellc", "tigo", "halotel"].includes(network.networkId)
+                  className={`relative w-full aspect-[16/10] sm:aspect-[4/3] rounded-2xl flex items-center justify-center ${["mtn", "vodacom", "safaricom", "telkom", "cellc", "tigo", "halotel"].includes(network.networkId)
                       ? "p-0 overflow-hidden"
                       : "p-6"
-                  } transition-all duration-200 group-hover:shadow-2xl group-hover:-translate-y-1.5 shadow-[0_4px_20px_rgba(0,0,0,0.08)] ${
-                    network.cardBg
-                  } ${network.cardBorder || ""}`}
+                    } transition-all duration-200 group-hover:shadow-2xl group-hover:-translate-y-1.5 shadow-[0_4px_20px_rgba(0,0,0,0.08)] ${network.cardBg
+                    } ${network.cardBorder || ""}`}
                 >
                   {/* Top-left badge (like the 1% badge on FlixBus) */}
                   {network.badge && (

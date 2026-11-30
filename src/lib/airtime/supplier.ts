@@ -1,9 +1,9 @@
-import { flutterwaveSupplier } from "./flutterwave";
+import { africasTalkingSupplier } from "./africastalking";
 
 export * from "./types";
-export * from "./flutterwave";
+export * from "./africastalking";
 
 /**
- * Primary airtime supplier for Bitbundle (Flutterwave Bills).
+ * Primary airtime supplier for Bitbundle (Africa's Talking).
  */
-export const airtimeSupplier = flutterwaveSupplier;
+export const airtimeSupplier = africasTalkingSupplier;

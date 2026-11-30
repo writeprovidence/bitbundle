@@ -339,374 +339,374 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
               )}
 
               <div className="flex flex-col min-h-full">
-              {/* ── STEP 1: WHERE SHOULD WE SEND YOUR ORDER? ── */}
-              {step === "email" && (
-                <div className="space-y-6 animate-in fade-in duration-150">
-                  <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-                    Where should we send your order?
-                  </h2>
+                {/* ── STEP 1: WHERE SHOULD WE SEND YOUR ORDER? ── */}
+                {step === "email" && (
+                  <div className="space-y-6 animate-in fade-in duration-150">
+                    <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+                      Where should we send your order?
+                    </h2>
 
-                  <div>
-                    <label className="block text-xs font-bold text-slate-800 mb-2">
-                      Email
-                    </label>
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          handleContinueFromEmail();
-                        }
-                      }}
-                      placeholder="you@example.com"
-                      className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm sm:text-base text-slate-900 font-medium placeholder-slate-400 focus:outline-none focus:border-slate-800 transition-colors"
-                    />
-
-                    {/* Send deals checkbox */}
-                    <label className="mt-3 flex items-center gap-2.5 text-xs text-slate-600 font-medium cursor-pointer select-none">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-800 mb-2">
+                        Email
+                      </label>
                       <input
-                        type="checkbox"
-                        checked={sendDeals}
-                        onChange={(e) => setSendDeals(e.target.checked)}
-                        className="w-4 h-4 rounded border-slate-300 text-slate-900 focus:ring-slate-800 cursor-pointer"
+                        type="email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleContinueFromEmail();
+                          }
+                        }}
+                        placeholder="you@example.com"
+                        className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm sm:text-base text-slate-900 font-medium placeholder-slate-400 focus:outline-none focus:border-slate-800 transition-colors"
                       />
-                      <span>Send me deals and updates</span>
-                    </label>
 
-                    {/* Micro trust points with red icons */}
-                    <div className="mt-4 space-y-2 text-xs font-semibold text-slate-700">
-                      <div className="flex items-center gap-2">
-                        <Mail className="w-4 h-4 text-[#DE1D35] shrink-0 stroke-[1.75]" />
-                        <span>We&apos;ll send your order and receipt here</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Shield className="w-4 h-4 text-[#DE1D35] stroke-[1.75] shrink-0" />
-                        <span>No account needed</span>
+                      {/* Send deals checkbox */}
+                      <label className="mt-3 flex items-center gap-2.5 text-xs text-slate-600 font-medium cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={sendDeals}
+                          onChange={(e) => setSendDeals(e.target.checked)}
+                          className="w-4 h-4 rounded border-slate-300 text-slate-900 focus:ring-slate-800 cursor-pointer"
+                        />
+                        <span>Send me deals and updates</span>
+                      </label>
+
+                      {/* Micro trust points with red icons */}
+                      <div className="mt-4 space-y-2 text-xs font-semibold text-slate-700">
+                        <div className="flex items-center gap-2">
+                          <Mail className="w-4 h-4 text-[#DE1D35] shrink-0 stroke-[1.75]" />
+                          <span>We&apos;ll send your order and receipt here</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Shield className="w-4 h-4 text-[#DE1D35] stroke-[1.75] shrink-0" />
+                          <span>No account needed</span>
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  {/* Send as gift toggle card */}
-                  <div className="p-4 bg-white border border-slate-200 rounded-2xl flex items-center justify-between">
-                    <div>
-                      <div className="flex items-center gap-1.5 font-bold text-sm text-slate-900">
-                        <Gift className="w-4 h-4 text-slate-700" />
-                        <span>Send as gift</span>
+                    {/* Send as gift toggle card */}
+                    <div className="p-4 bg-white border border-slate-200 rounded-2xl flex items-center justify-between">
+                      <div>
+                        <div className="flex items-center gap-1.5 font-bold text-sm text-slate-900">
+                          <Gift className="w-4 h-4 text-slate-700" />
+                          <span>Send as gift</span>
+                        </div>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          Personalise your gift in the next steps.
+                        </p>
                       </div>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        Personalise your gift in the next steps.
+                      <button
+                        type="button"
+                        onClick={() => setIsSendAsGift(!isSendAsGift)}
+                        className={`w-11 h-6 rounded-full transition-colors p-0.5 flex items-center cursor-pointer ${isSendAsGift ? "bg-slate-900 justify-end" : "bg-slate-200 justify-start"
+                          }`}
+                      >
+                        <div className="w-5 h-5 rounded-full bg-white shadow-xs" />
+                      </button>
+                    </div>
+
+                    {/* Continue button */}
+                    <div className="space-y-2.5 flex flex-col">
+                      <button
+                        type="button"
+                        onClick={handleContinueFromEmail}
+                        disabled={!email.trim() || !email.includes("@")}
+                        className="w-full py-3 px-8 bg-[#DE1D35] hover:bg-[#c21429] text-white font-bold text-sm rounded-none transition-all cursor-pointer shadow-xs disabled:opacity-40 disabled:cursor-not-allowed active:scale-95"
+                      >
+                        Continue
+                      </button>
+                      <p className="text-[11px] text-slate-500 leading-relaxed text-center">
+                        By clicking &apos;Continue&apos;, you agree to our{" "}
+                        <span className="underline cursor-pointer">Terms &amp; Conditions</span> and{" "}
+                        <span className="underline cursor-pointer">Privacy Policy</span>.
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setIsSendAsGift(!isSendAsGift)}
-                      className={`w-11 h-6 rounded-full transition-colors p-0.5 flex items-center cursor-pointer ${isSendAsGift ? "bg-slate-900 justify-end" : "bg-slate-200 justify-start"
-                        }`}
-                    >
-                      <div className="w-5 h-5 rounded-full bg-white shadow-xs" />
-                    </button>
                   </div>
+                )}
 
-                  {/* Continue button */}
-                  <div className="space-y-2.5 flex flex-col">
-                    <button
-                      type="button"
-                      onClick={handleContinueFromEmail}
-                      disabled={!email.trim() || !email.includes("@")}
-                      className="w-full py-3 px-8 bg-[#DE1D35] hover:bg-[#c21429] text-white font-bold text-sm rounded-none transition-all cursor-pointer shadow-xs disabled:opacity-40 disabled:cursor-not-allowed active:scale-95"
-                    >
-                      Continue
-                    </button>
-                    <p className="text-[11px] text-slate-500 leading-relaxed text-center">
-                      By clicking &apos;Continue&apos;, you agree to our{" "}
-                      <span className="underline cursor-pointer">Terms &amp; Conditions</span> and{" "}
-                      <span className="underline cursor-pointer">Privacy Policy</span>.
-                    </p>
-                  </div>
-                </div>
-              )}
+                {/* ── STEP 1.5: PERSONALISE YOUR GIFTS ── */}
+                {step === "gift_personalise" && (
+                  <div className="space-y-6 animate-in fade-in duration-150">
+                    <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+                      Personalise your gifts
+                    </h2>
 
-              {/* ── STEP 1.5: PERSONALISE YOUR GIFTS ── */}
-              {step === "gift_personalise" && (
-                <div className="space-y-6 animate-in fade-in duration-150">
-                  <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-                    Personalise your gifts
-                  </h2>
+                    {/* Gift Item row preview with Clear */}
+                    <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl flex items-center justify-between">
+                      <div className="flex items-center gap-2.5">
+                        {primaryItem.networkId === "vodacom" ? (
+                          <div className="w-9 h-7 rounded-md relative overflow-hidden shrink-0 shadow-xs border border-gray-100">
+                            <Image
+                              src="/assets/telecom-card/vodacom-new.png"
+                              alt="Vodacom"
+                              fill
+                              className="object-cover"
+                            />
+                          </div>
+                        ) : (
+                          <div className="w-9 h-7 rounded-md bg-[#FFCC00] flex items-center justify-center p-0.5 border border-black/10 shrink-0">
+                            <span className="text-[8px] font-black tracking-tight text-black">MTN</span>
+                          </div>
+                        )}
+                        <div>
+                          <div className="font-bold text-xs text-slate-900">{primaryItem.networkName}</div>
+                          <div className="text-[11px] text-slate-500">{primaryItem.amountNgn.toFixed(2)} NGN value</div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setGiftRecipientEmail("");
+                          setGiftRecipientName("");
+                          setGiftMessage("");
+                        }}
+                        className="text-xs font-bold text-slate-700 hover:text-slate-900 underline cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    </div>
 
-                  {/* Gift Item row preview with Clear */}
-                  <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
-                      {primaryItem.networkId === "vodacom" ? (
-                        <div className="w-9 h-7 rounded-md relative overflow-hidden shrink-0 shadow-xs border border-gray-100">
-                          <Image
-                            src="/assets/telecom-card/vodacom-new.png"
-                            alt="Vodacom"
-                            fill
-                            className="object-cover"
+                    <div className="space-y-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                            Recipient Email
+                          </label>
+                          <input
+                            type="email"
+                            required
+                            value={giftRecipientEmail}
+                            onChange={(e) => setGiftRecipientEmail(e.target.value)}
+                            placeholder="phweb3connect@gmail.com"
+                            className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:border-slate-800"
                           />
                         </div>
-                      ) : (
-                        <div className="w-9 h-7 rounded-md bg-[#FFCC00] flex items-center justify-center p-0.5 border border-black/10 shrink-0">
-                          <span className="text-[8px] font-black tracking-tight text-black">MTN</span>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                            Recipient Name
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={giftRecipientName}
+                            onChange={(e) => setGiftRecipientName(e.target.value)}
+                            placeholder="inemesit"
+                            className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:border-slate-800"
+                          />
                         </div>
-                      )}
-                      <div>
-                        <div className="font-bold text-xs text-slate-900">{primaryItem.networkName}</div>
-                        <div className="text-[11px] text-slate-500">{primaryItem.amountNgn.toFixed(2)} NGN value</div>
                       </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setGiftRecipientEmail("");
-                        setGiftRecipientName("");
-                        setGiftMessage("");
-                      }}
-                      className="text-xs font-bold text-slate-700 hover:text-slate-900 underline cursor-pointer"
-                    >
-                      Clear
-                    </button>
-                  </div>
 
-                  <div className="space-y-4">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className="block text-xs font-bold text-slate-800 mb-1.5">
-                          Recipient Email
+                          Message (optional)
                         </label>
-                        <input
-                          type="email"
-                          required
-                          value={giftRecipientEmail}
-                          onChange={(e) => setGiftRecipientEmail(e.target.value)}
-                          placeholder="phweb3connect@gmail.com"
+                        <textarea
+                          rows={2}
+                          value={giftMessage}
+                          onChange={(e) => setGiftMessage(e.target.value)}
+                          placeholder="i sent you airtime"
                           className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:border-slate-800"
                         />
                       </div>
+
                       <div>
                         <label className="block text-xs font-bold text-slate-800 mb-1.5">
-                          Recipient Name
+                          From:
                         </label>
                         <input
                           type="text"
-                          required
-                          value={giftRecipientName}
-                          onChange={(e) => setGiftRecipientName(e.target.value)}
-                          placeholder="inemesit"
+                          value={giftSenderName}
+                          onChange={(e) => setGiftSenderName(e.target.value)}
+                          placeholder="Emmanuel"
                           className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:border-slate-800"
                         />
                       </div>
                     </div>
 
-                    <div>
-                      <label className="block text-xs font-bold text-slate-800 mb-1.5">
-                        Message (optional)
-                      </label>
-                      <textarea
-                        rows={2}
-                        value={giftMessage}
-                        onChange={(e) => setGiftMessage(e.target.value)}
-                        placeholder="i sent you airtime"
-                        className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:border-slate-800"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-bold text-slate-800 mb-1.5">
-                        From:
-                      </label>
-                      <input
-                        type="text"
-                        value={giftSenderName}
-                        onChange={(e) => setGiftSenderName(e.target.value)}
-                        placeholder="Emmanuel"
-                        className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:border-slate-800"
-                      />
-                    </div>
+                    {/* Continue button */}
+                    <button
+                      type="button"
+                      onClick={handleContinueFromGift}
+                      className="w-full py-3 px-8 bg-[#DE1D35] hover:bg-[#c21429] text-white font-bold text-sm rounded-none transition-all cursor-pointer shadow-xs active:scale-95"
+                    >
+                      Continue
+                    </button>
                   </div>
+                )}
 
-                  {/* Continue button */}
-                  <button
-                    type="button"
-                    onClick={handleContinueFromGift}
-                    className="w-full py-3 px-8 bg-[#DE1D35] hover:bg-[#c21429] text-white font-bold text-sm rounded-none transition-all cursor-pointer shadow-xs active:scale-95"
-                  >
-                    Continue
-                  </button>
-                </div>
-              )}
-
-              {/* ── STEP 2: PAYMENT & WALLET CONNECTION ── */}
-              {step === "payment_method" && (
-                <div className="animate-in fade-in duration-150">
-                  {/* Wallet Connection / Pay Action */}
-                  <div>
-                    {!isWalletConnected ? (
-                      <div className="p-6 sm:p-8 bg-white border border-slate-200 rounded-2xl text-center space-y-4 shadow-xs">
-                        <div className="w-14 h-14 mx-auto rounded-full bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-700 shadow-xs">
-                          <Wallet className="w-7 h-7 stroke-[1.75]" />
-                        </div>
-                        <div>
-                          <h3 className="text-base font-bold text-slate-900">
-                            Connect your wallet
-                          </h3>
-
-                        </div>
-
-                        <div className="pt-2 flex flex-col items-center">
-                          <button
-                            type="button"
-                            onClick={() => signIn()}
-                            className="w-full sm:w-auto min-w-[220px] py-3.5 px-8 bg-[#DE1D35] hover:bg-[#c21429] text-white font-bold text-sm rounded-none transition-all cursor-pointer shadow-xs active:scale-95 flex items-center justify-center gap-2"
-                          >
-                            <Wallet className="w-4 h-4" />
-                            <span>Connect Wallet</span>
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="p-5 sm:p-6 bg-white border border-slate-200 rounded-2xl shadow-xs space-y-5">
-                        <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                          <div>
-                            <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                              Connected Wallet
-                            </div>
-                            <div className="flex items-center gap-2 mt-1">
-                              <span className="text-base">🦊</span>
-                              <span className="font-mono text-sm font-bold text-slate-900">
-                                {activeAddress
-                                  ? `${activeAddress.slice(0, 6)}••••${activeAddress.slice(-4)}`
-                                  : "0xb404••••ea49"}
-                              </span>
-                            </div>
+                {/* ── STEP 2: PAYMENT & WALLET CONNECTION ── */}
+                {step === "payment_method" && (
+                  <div className="animate-in fade-in duration-150">
+                    {/* Wallet Connection / Pay Action */}
+                    <div>
+                      {!isWalletConnected ? (
+                        <div className="p-6 sm:p-8 bg-white border border-slate-200 rounded-2xl text-center space-y-4 shadow-xs">
+                          <div className="w-14 h-14 mx-auto rounded-full bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-700 shadow-xs">
+                            <Wallet className="w-7 h-7 stroke-[1.75]" />
                           </div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
-                              Base Ready
-                            </span>
+                          <div>
+                            <h3 className="text-base font-bold text-slate-900">
+                              Connect your wallet
+                            </h3>
+
+                          </div>
+
+                          <div className="pt-2 flex flex-col items-center">
                             <button
                               type="button"
                               onClick={() => signIn()}
-                              className="text-xs font-bold text-slate-500 hover:text-rose-600 transition-colors cursor-pointer px-2 py-1"
+                              className="w-full sm:w-auto min-w-[220px] py-3.5 px-8 bg-[#DE1D35] hover:bg-[#c21429] text-white font-bold text-sm rounded-none transition-all cursor-pointer shadow-xs active:scale-95 flex items-center justify-center gap-2"
                             >
-                              Change
+                              <Wallet className="w-4 h-4" />
+                              <span>Connect Wallet</span>
                             </button>
                           </div>
                         </div>
-
-                        {paymentError && (
-                          <div className="p-3 bg-amber-50 border border-amber-200/80 rounded-xl text-xs font-semibold text-amber-900 leading-relaxed text-center animate-in fade-in">
-                            {paymentError}
+                      ) : (
+                        <div className="p-5 sm:p-6 bg-white border border-slate-200 rounded-2xl shadow-xs space-y-5">
+                          <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+                            <div>
+                              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                                Connected Wallet
+                              </div>
+                              <div className="flex items-center gap-2 mt-1">
+                                <span className="text-base">🦊</span>
+                                <span className="font-mono text-sm font-bold text-slate-900">
+                                  {activeAddress
+                                    ? `${activeAddress.slice(0, 6)}••••${activeAddress.slice(-4)}`
+                                    : "0xb404••••ea49"}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
+                                Base Ready
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => signIn()}
+                                className="text-xs font-bold text-slate-500 hover:text-rose-600 transition-colors cursor-pointer px-2 py-1"
+                              >
+                                Change
+                              </button>
+                            </div>
                           </div>
-                        )}
 
+                          {paymentError && (
+                            <div className="p-3 bg-amber-50 border border-amber-200/80 rounded-xl text-xs font-semibold text-amber-900 leading-relaxed text-center animate-in fade-in">
+                              {paymentError}
+                            </div>
+                          )}
+
+                          <div>
+                            <button
+                              type="button"
+                              disabled={isPaying}
+                              onClick={handleExecutePayment}
+                              className="w-full py-4 bg-[#DE1D35] hover:bg-[#c21429] text-white font-extrabold text-sm sm:text-base rounded-none shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98 disabled:opacity-50"
+                            >
+                              {isPaying ? (
+                                <>
+                                  <Loader2 className="w-5 h-5 animate-spin" />
+                                  <span>Confirming in wallet...</span>
+                                </>
+                              ) : (
+                                <>
+                                  <span>Pay ${totalUsd.toFixed(2)} USDT</span>
+                                  <ArrowRight className="w-4 h-4" />
+                                </>
+                              )}
+                            </button>
+                            <p className="text-xs text-center text-slate-500 mt-2.5 font-medium">
+                              Click to open your wallet and confirm the payment
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* ── STEP 3: PAY WITH ETH ON BASE ── */}
+                {step === "pay" && (
+                  <div className="space-y-6 animate-in fade-in duration-150">
+                    {/* Connected Wallet Box */}
+                    <div className="p-5 sm:p-6 bg-white border border-slate-200 rounded-2xl shadow-xs space-y-4">
+                      <div className="flex items-center justify-between">
                         <div>
-                          <button
-                            type="button"
-                            disabled={isPaying}
-                            onClick={handleExecutePayment}
-                            className="w-full py-4 bg-[#DE1D35] hover:bg-[#c21429] text-white font-extrabold text-sm sm:text-base rounded-none shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98 disabled:opacity-50"
-                          >
-                            {isPaying ? (
-                              <>
-                                <Loader2 className="w-5 h-5 animate-spin" />
-                                <span>Confirming in wallet...</span>
-                              </>
-                            ) : (
-                              <>
-                                <span>Pay ${totalUsd.toFixed(2)} USDT</span>
-                                <ArrowRight className="w-4 h-4" />
-                              </>
-                            )}
-                          </button>
-                          <p className="text-xs text-center text-slate-500 mt-2.5 font-medium">
-                            Click to open your wallet and confirm the payment
-                          </p>
+                          <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                            Connected
+                          </div>
+                          <div className="flex items-center gap-2 mt-1">
+                            <span className="text-sm">🦊</span>
+                            <span className="font-mono text-sm font-bold text-slate-900">
+                              {isSignedIn && address ? `${address.slice(0, 6)}••••${address.slice(-4)}` : "0xb404••••ea49"}
+                            </span>
+                          </div>
                         </div>
+                        <button
+                          type="button"
+                          onClick={() => signIn()}
+                          className="px-3 py-1 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-full transition-colors cursor-pointer"
+                        >
+                          Disconnect
+                        </button>
                       </div>
-                    )}
-                  </div>
-                </div>
-              )}
 
-              {/* ── STEP 3: PAY WITH ETH ON BASE ── */}
-              {step === "pay" && (
-                <div className="space-y-6 animate-in fade-in duration-150">
-                  {/* Connected Wallet Box */}
-                  <div className="p-5 sm:p-6 bg-white border border-slate-200 rounded-2xl shadow-xs space-y-4">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                          Connected
+                      {paymentError && (
+                        <div className="p-3 bg-amber-50 border border-amber-200/80 rounded-xl text-xs font-semibold text-amber-900 leading-relaxed text-center animate-in fade-in">
+                          {paymentError}
                         </div>
-                        <div className="flex items-center gap-2 mt-1">
-                          <span className="text-sm">🦊</span>
-                          <span className="font-mono text-sm font-bold text-slate-900">
-                            {isSignedIn && address ? `${address.slice(0, 6)}••••${address.slice(-4)}` : "0xb404••••ea49"}
-                          </span>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => signIn()}
-                        className="px-3 py-1 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-full transition-colors cursor-pointer"
-                      >
-                        Disconnect
-                      </button>
-                    </div>
+                      )}
 
-                    {paymentError && (
-                      <div className="p-3 bg-amber-50 border border-amber-200/80 rounded-xl text-xs font-semibold text-amber-900 leading-relaxed text-center animate-in fade-in">
-                        {paymentError}
+                      <div className="pt-2">
+                        <button
+                          type="button"
+                          disabled={isPaying}
+                          onClick={handleExecutePayment}
+                          className="w-full py-4 bg-[#DE1D35] hover:bg-[#c21429] text-white font-extrabold text-sm sm:text-base rounded-none shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98 disabled:opacity-50"
+                        >
+                          {isPaying ? (
+                            <>
+                              <Loader2 className="w-5 h-5 animate-spin" />
+                              <span>Confirming in wallet...</span>
+                            </>
+                          ) : (
+                            <>
+                              <span>🦊 Pay with MetaMask</span>
+                            </>
+                          )}
+                        </button>
+                        <p className="text-xs text-center text-slate-500 mt-2.5 font-medium">
+                          Please open your wallet to confirm the payment
+                        </p>
                       </div>
-                    )}
-
-                    <div className="pt-2">
-                      <button
-                        type="button"
-                        disabled={isPaying}
-                        onClick={handleExecutePayment}
-                        className="w-full py-4 bg-[#DE1D35] hover:bg-[#c21429] text-white font-extrabold text-sm sm:text-base rounded-none shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98 disabled:opacity-50"
-                      >
-                        {isPaying ? (
-                          <>
-                            <Loader2 className="w-5 h-5 animate-spin" />
-                            <span>Confirming in wallet...</span>
-                          </>
-                        ) : (
-                          <>
-                            <span>🦊 Pay with MetaMask</span>
-                          </>
-                        )}
-                      </button>
-                      <p className="text-xs text-center text-slate-500 mt-2.5 font-medium">
-                        Please open your wallet to confirm the payment
-                      </p>
                     </div>
                   </div>
-                </div>
-              )}
+                )}
 
-              {/* ── STEP 4: PAYMENT PENDING ── */}
-              {step === "pending" && (
-                <div className="py-12 text-center flex flex-col items-center space-y-4 animate-in fade-in duration-200">
-                  <div className="w-16 h-16 rounded-full border-4 border-slate-200 border-t-[#00F0A0] animate-spin mb-2" />
-                  <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-                    Payment Pending
-                  </h2>
-                  <p className="text-sm text-slate-600 max-w-md leading-relaxed">
-                    We have detected your payment of <strong className="text-slate-900">${totalUsd.toFixed(2)} USDT</strong> and are waiting for it to be confirmed on the network. We will send you an email once confirmed.
-                  </p>
-                </div>
-              )}
-            </div>
-          </>
-        )}
+                {/* ── STEP 4: PAYMENT PENDING ── */}
+                {step === "pending" && (
+                  <div className="py-12 text-center flex flex-col items-center space-y-4 animate-in fade-in duration-200">
+                    <div className="w-16 h-16 rounded-full border-4 border-slate-200 border-t-[#00F0A0] animate-spin mb-2" />
+                    <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
+                      Payment Pending
+                    </h2>
+                    <p className="text-sm text-slate-600 max-w-md leading-relaxed">
+                      We have detected your payment of <strong className="text-slate-900">${totalUsd.toFixed(2)} USDT</strong> and are waiting for it to be confirmed on the network. We will send you an email once confirmed.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
     </div>
-  </div>
-</div>
-);
+  );
 }

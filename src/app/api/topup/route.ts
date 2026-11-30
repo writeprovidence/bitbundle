@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { enqueueAirtimeFulfillment } from "@/lib/queue";
+import { sendReceiptEmail } from "@/lib/resend";
 
 export const dynamic = "force-dynamic";
 
@@ -26,14 +27,29 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const { network, phoneNumber, amountNgn, amountUsdt, txHash } =
-      (await request.json()) as {
-        network: string;
-        phoneNumber: string;
-        amountNgn: number;
-        amountUsdt: number;
-        txHash: string;
-      };
+    const {
+      network,
+      phoneNumber,
+      amountNgn,
+      amountUsdt,
+      txHash,
+      email,
+      countryCode,
+      currency,
+      topupType,
+      dataPlanName,
+    } = (await request.json()) as {
+      network: string;
+      phoneNumber: string;
+      amountNgn: number;
+      amountUsdt: number;
+      txHash: string;
+      email?: string;
+      countryCode?: string;
+      currency?: string;
+      topupType?: "airtime" | "data";
+      dataPlanName?: string;
+    };
 
     // Basic validation
     if (!network || !phoneNumber || !amountNgn || !txHash) {
@@ -48,6 +64,27 @@ export async function POST(request: NextRequest) {
     }
 
     const fallbackOrderId = `BB-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+
+    const sendDirectReceipt = async (orderRef: string) => {
+      if (!email) return;
+      try {
+        await sendReceiptEmail({
+          to: email,
+          orderRef,
+          network,
+          phone: phoneNumber,
+          amountNgn,
+          amountUsdt,
+          txHash,
+          countryCode,
+          currency,
+          topupType,
+          dataPlanName,
+        });
+      } catch (mailErr) {
+        console.warn("[Topup] Receipt email failed:", mailErr);
+      }
+    };
 
     try {
       const supabase = await createSupabaseAdminClient();
@@ -74,6 +111,7 @@ export async function POST(request: NextRequest) {
           amount_ngn: amountNgn,
           amount_usdt: amountUsdt,
           tx_hash: txHash,
+          email: email || null,
           status: "pending",
         })
         .select("id")
@@ -81,6 +119,7 @@ export async function POST(request: NextRequest) {
 
       if (orderError) {
         console.error("[Topup] Order creation error:", orderError);
+        await sendDirectReceipt(fallbackOrderId);
         return Response.json({ ok: true, orderId: fallbackOrderId }, { status: 201 });
       }
 
@@ -93,14 +132,21 @@ export async function POST(request: NextRequest) {
           amountNgn,
           amountUsdt,
           txHash,
+          userEmail: email,
+          countryCode,
+          currency,
+          topupType,
+          dataPlanName,
         });
       } catch (qErr) {
-        console.warn("[Topup] Queue unavailable:", qErr);
+        console.warn("[Topup] Queue unavailable, sending receipt directly:", qErr);
+        await sendDirectReceipt(order.id);
       }
 
       return Response.json({ ok: true, orderId: order.id }, { status: 201 });
     } catch (dbErr) {
       console.warn("[Topup] Database unavailable, proceeding with confirmation:", dbErr);
+      await sendDirectReceipt(fallbackOrderId);
       return Response.json({ ok: true, orderId: fallbackOrderId }, { status: 201 });
     }
   } catch (err) {

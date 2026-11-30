@@ -190,6 +190,9 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                   amountNgn: item.amountNgn,
                   amountUsdt: Number(item.amountUsd.toFixed(4)),
                   txHash: itemTxHash,
+                  email: email.trim() || undefined,
+                  topupType: item.topupType || "airtime",
+                  dataPlanName: item.dataPlan?.name,
                 }),
               });
               if (res.ok) {

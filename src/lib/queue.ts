@@ -57,6 +57,10 @@ export interface AirtimeJobData {
   amountUsdt: number;
   txHash: string;
   userEmail?: string;
+  countryCode?: string;
+  currency?: string;
+  topupType?: "airtime" | "data";
+  dataPlanName?: string;
 }
 
 /**
@@ -76,8 +80,19 @@ export function startAirtimeWorker() {
   const worker = new Worker<AirtimeJobData>(
     "airtime-fulfillment",
     async (job: Job<AirtimeJobData>) => {
-      const { orderId, network, phoneNumber, amountNgn, amountUsdt, txHash, userEmail } =
-        job.data;
+      const {
+        orderId,
+        network,
+        phoneNumber,
+        amountNgn,
+        amountUsdt,
+        txHash,
+        userEmail,
+        countryCode,
+        currency,
+        topupType,
+        dataPlanName,
+      } = job.data;
 
       console.log(`[Worker] Processing order ${orderId}`);
 
@@ -86,6 +101,7 @@ export function startAirtimeWorker() {
         network: network as import("./airtime/types").Network,
         phoneNumber,
         amountNgn,
+        countryCode,
       });
 
       if (!result.success) {
@@ -104,6 +120,10 @@ export function startAirtimeWorker() {
           amountNgn,
           amountUsdt,
           txHash,
+          countryCode,
+          currency,
+          topupType,
+          dataPlanName,
         });
       }
 

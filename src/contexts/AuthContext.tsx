@@ -7,10 +7,12 @@ import {
   useMemo,
   useState,
   useEffect,
+  useRef,
   ReactNode,
 } from "react";
 import { usePrivy, useWallets } from "@privy-io/react-auth";
 import { useAccount, useDisconnect } from "wagmi";
+import StellarWalletModal from "@/components/StellarWalletModal";
 
 const STELLAR_STORAGE_KEY = "bitbundle_stellar_address";
 const STELLAR_WALLET_ID_KEY = "bitbundle_stellar_wallet_id";
@@ -25,7 +27,7 @@ interface AuthState {
   isLoading: boolean;
   /** Opens Privy login modal (wallets, email, socials) */
   signIn: () => Promise<void>;
-  /** Opens Stellar Wallets Kit modal to connect any Stellar wallet */
+  /** Opens Stellar Wallet selector modal (supports any Stellar wallet) */
   connectStellar: () => Promise<string | null>;
   disconnectStellar: () => void;
   signOut: () => Promise<void>;
@@ -57,6 +59,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const [stellarAddress, setStellarAddress] = useState<string | null>(null);
   const [stellarWalletName, setStellarWalletName] = useState<string | null>(null);
+  const [isWalletModalOpen, setIsWalletModalOpen] = useState(false);
+  const pendingResolveRef = useRef<((addr: string | null) => void) | null>(null);
 
   // Restore Stellar wallet session if previously connected
   useEffect(() => {
@@ -87,24 +91,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const connectStellar = useCallback(async (): Promise<string | null> => {
-    const { getStellarKit } = await import("@/lib/stellarWallets");
-    const kit = await getStellarKit();
+  const connectStellar = useCallback((): Promise<string | null> => {
+    setIsWalletModalOpen(true);
+    return new Promise((resolve) => {
+      pendingResolveRef.current = resolve;
+    });
+  }, []);
 
-    const { address } = await kit.authModal();
-    if (address) {
-      const walletId = kit.selectedModule?.productId || "";
-      const walletName = kit.selectedModule?.productName || "Stellar Wallet";
-      setStellarAddress(address);
-      setStellarWalletName(walletName);
+  const handleWalletConnected = useCallback(
+    (res: { address: string; walletId: string; walletName: string }) => {
+      setStellarAddress(res.address);
+      setStellarWalletName(res.walletName);
+      setIsWalletModalOpen(false);
       try {
-        localStorage.setItem(STELLAR_STORAGE_KEY, address);
-        if (walletId) localStorage.setItem(STELLAR_WALLET_ID_KEY, walletId);
+        localStorage.setItem(STELLAR_STORAGE_KEY, res.address);
+        if (res.walletId) localStorage.setItem(STELLAR_WALLET_ID_KEY, res.walletId);
       } catch {}
-      return address;
-    }
+      pendingResolveRef.current?.(res.address);
+      pendingResolveRef.current = null;
+    },
+    []
+  );
 
-    return null;
+  const handleWalletModalClose = useCallback(() => {
+    setIsWalletModalOpen(false);
+    pendingResolveRef.current?.(null);
+    pendingResolveRef.current = null;
   }, []);
 
   const disconnectStellar = useCallback(() => {
@@ -176,6 +188,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }}
     >
       {children}
+      <StellarWalletModal
+        isOpen={isWalletModalOpen}
+        onClose={handleWalletModalClose}
+        onConnected={handleWalletConnected}
+      />
     </AuthContext.Provider>
   );
 }

@@ -160,7 +160,7 @@ export async function listSupportedStellarWallets(): Promise<StellarWalletOption
   };
 
   const trustWalletOption: StellarWalletOption = {
-    id: WALLETCONNECT_PROJECT_ID ? "wallet_connect" : "trust_wallet_setup",
+    id: WALLETCONNECT_PROJECT_ID ? "trust_wallet" : "trust_wallet_setup",
     name: "Trust Wallet",
     icon: TRUST_WALLET_ICON,
     url: "https://trustwallet.com/",
@@ -194,10 +194,11 @@ export async function connectStellarWalletById(walletId: string): Promise<{
     );
   }
 
+  const moduleId = walletId === "trust_wallet" ? "wallet_connect" : walletId;
   const kit = await getStellarKit();
-  kit.setWallet(walletId);
+  kit.setWallet(moduleId);
 
-  if (walletId === "wallet_connect" && kit.selectedModule) {
+  if (moduleId === "wallet_connect" && kit.selectedModule) {
     await waitForModuleReady(kit.selectedModule, 5000);
   }
 
@@ -209,10 +210,12 @@ export async function connectStellarWalletById(walletId: string): Promise<{
 
   return {
     address,
-    walletId,
+    walletId: moduleId,
     walletName:
-      walletId === "wallet_connect"
-        ? "WalletConnect"
-        : kit.selectedModule?.productName || walletId,
+      walletId === "trust_wallet"
+        ? "Trust Wallet (WalletConnect)"
+        : moduleId === "wallet_connect"
+          ? "WalletConnect"
+          : kit.selectedModule?.productName || moduleId,
   };
 }

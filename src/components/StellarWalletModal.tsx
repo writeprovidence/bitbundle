@@ -57,7 +57,8 @@ export default function StellarWalletModal({
   if (!isOpen) return null;
 
   // When WalletConnect/Reown AppKit QR modal is open, hide our backdrop so it never blocks desktop QR interaction
-  const isWalletConnectModalActive = connectingId === "wallet_connect";
+  const isWalletConnectModalActive =
+    connectingId === "wallet_connect" || connectingId === "trust_wallet";
 
   const handleSelectWallet = async (wallet: StellarWalletOption) => {
     if (!wallet.isAvailable) {
@@ -143,7 +144,7 @@ export default function StellarWalletModal({
               const isConnecting = connectingId === wallet.id;
               return (
                 <button
-                  key={wallet.id}
+                  key={`${wallet.id}-${wallet.name}`}
                   type="button"
                   disabled={!!connectingId}
                   onClick={() => handleSelectWallet(wallet)}

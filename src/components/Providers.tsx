@@ -20,12 +20,28 @@ if (typeof window !== "undefined") {
         (msg.includes("xe") || msg.includes("Privy") || msg.includes("Fragment"))) ||
       msg.includes("User rejected the request") ||
       msg.includes("User denied transaction signature") ||
-      msg.includes("denied transaction signature")
+      msg.includes("denied transaction signature") ||
+      msg.includes("Proposal expired")
     ) {
       return;
     }
     originalConsoleError.apply(console, args);
   };
+
+  window.addEventListener("unhandledrejection", (event) => {
+    const reason = event.reason;
+    const msg =
+      typeof reason === "string"
+        ? reason
+        : reason instanceof Error
+          ? reason.message
+          : typeof reason === "object" && reason && "message" in reason
+            ? String((reason as { message: unknown }).message)
+            : "";
+    if (msg.includes("Proposal expired")) {
+      event.preventDefault();
+    }
+  });
 }
 
 const queryClient = new QueryClient({

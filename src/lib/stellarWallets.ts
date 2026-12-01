@@ -192,18 +192,34 @@ export async function connectStellarWalletById(walletId: string): Promise<{
     await waitForModuleReady(kit.selectedModule, 5000);
   }
 
-  const { address } = await kit.fetchAddress();
+  try {
+    const { address } = await kit.fetchAddress();
 
-  if (!address) {
-    throw new Error("Wallet did not return a Stellar address.");
+    if (!address) {
+      throw new Error("Wallet did not return a Stellar address.");
+    }
+
+    return {
+      address,
+      walletId,
+      walletName:
+        walletId === "wallet_connect"
+          ? "WalletConnect"
+          : kit.selectedModule?.productName || walletId,
+    };
+  } catch (err: unknown) {
+    const msg =
+      err instanceof Error
+        ? err.message
+        : typeof err === "object" && err && "message" in err
+          ? String((err as { message: unknown }).message)
+          : String(err || "");
+
+    if (msg.toLowerCase().includes("proposal expired")) {
+      throw new Error(
+        "WalletConnect QR code expired. Click WalletConnect again to generate a new QR code."
+      );
+    }
+    throw err;
   }
-
-  return {
-    address,
-    walletId,
-    walletName:
-      walletId === "wallet_connect"
-        ? "WalletConnect"
-        : kit.selectedModule?.productName || walletId,
-  };
 }

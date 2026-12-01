@@ -15,8 +15,6 @@ export interface StellarWalletOption {
 export const WALLETCONNECT_PROJECT_ID =
   process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID || "";
 
-const TRUST_WALLET_ICON =
-  "https://trustwallet.com/assets/images/media/assets/TWT.svg";
 const TRUST_WALLET_EXPLORER_ID =
   "4622a2b2d6af1c9844944291e5e7351a6aa24cd7b23099efac1b2fd875da31a0";
 
@@ -59,6 +57,7 @@ async function getWalletModules(): Promise<ModuleInterface[]> {
           },
           appKitOptions: {
             projectId: WALLETCONNECT_PROJECT_ID,
+            allWallets: "SHOW",
             featuredWalletIds: [
               TRUST_WALLET_EXPLORER_ID, // Trust Wallet
               "997a355c8f682468706a76cff1b004a7115f505fb962dac54b6e9b442dd1c380", // Varial / Freighter
@@ -66,6 +65,9 @@ async function getWalletModules(): Promise<ModuleInterface[]> {
               "9c78aee7d8a771255942334d06d2cbab89e2178ee49fee4ea3b6c78032fcac76", // Scopuly
             ],
             themeMode: "light",
+            themeVariables: {
+              "--w3m-z-index": 99999,
+            },
           } as never,
         })
       );
@@ -147,31 +149,20 @@ export async function listSupportedStellarWallets(): Promise<StellarWalletOption
     })
   );
 
-  // WalletConnect works on both desktop (QR code + desktop apps) and mobile
+  // Single unified WalletConnect entry (works on Desktop QR + Trust Wallet + Mobile)
   const walletConnectEntry: StellarWalletOption = {
-    id: WALLETCONNECT_PROJECT_ID ? "wallet_connect" : "trust_wallet_setup",
-    name: "WalletConnect (Desktop & Mobile)",
+    id: WALLETCONNECT_PROJECT_ID ? "wallet_connect" : "wallet_connect_setup",
+    name: "WalletConnect",
     icon: "https://stellar.creit.tech/wallet-icons/walletconnect.png",
     url: "https://walletconnect.com/",
     isAvailable: true,
     subtitle: WALLETCONNECT_PROJECT_ID
-      ? "Scan QR or connect desktop/mobile Stellar wallets"
-      : "Requires NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID",
-  };
-
-  const trustWalletOption: StellarWalletOption = {
-    id: WALLETCONNECT_PROJECT_ID ? "trust_wallet" : "trust_wallet_setup",
-    name: "Trust Wallet",
-    icon: TRUST_WALLET_ICON,
-    url: "https://trustwallet.com/",
-    isAvailable: true,
-    subtitle: WALLETCONNECT_PROJECT_ID
-      ? "Desktop QR & mobile via WalletConnect"
+      ? "Trust Wallet, Lobstr, Freighter & Desktop QR"
       : "Requires NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID",
   };
 
   const filtered = results.filter((w) => w.id !== "wallet_connect");
-  const combined = [trustWalletOption, walletConnectEntry, ...filtered];
+  const combined = [walletConnectEntry, ...filtered];
 
   // Put detected/available wallets first, preserving order within each group
   return [
@@ -188,17 +179,16 @@ export async function connectStellarWalletById(walletId: string): Promise<{
   walletId: string;
   walletName: string;
 }> {
-  if (walletId === "trust_wallet_setup") {
+  if (walletId === "wallet_connect_setup") {
     throw new Error(
       "To connect via WalletConnect, add NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID to .env.local and restart."
     );
   }
 
-  const moduleId = walletId === "trust_wallet" ? "wallet_connect" : walletId;
   const kit = await getStellarKit();
-  kit.setWallet(moduleId);
+  kit.setWallet(walletId);
 
-  if (moduleId === "wallet_connect" && kit.selectedModule) {
+  if (walletId === "wallet_connect" && kit.selectedModule) {
     await waitForModuleReady(kit.selectedModule, 5000);
   }
 
@@ -210,12 +200,10 @@ export async function connectStellarWalletById(walletId: string): Promise<{
 
   return {
     address,
-    walletId: moduleId,
+    walletId,
     walletName:
-      walletId === "trust_wallet"
-        ? "Trust Wallet (WalletConnect)"
-        : moduleId === "wallet_connect"
-          ? "WalletConnect"
-          : kit.selectedModule?.productName || moduleId,
+      walletId === "wallet_connect"
+        ? "WalletConnect"
+        : kit.selectedModule?.productName || walletId,
   };
 }

@@ -56,10 +56,6 @@ export default function StellarWalletModal({
 
   if (!isOpen) return null;
 
-  // When WalletConnect/Reown AppKit QR modal is open, hide our backdrop so it never blocks desktop QR interaction
-  const isWalletConnectModalActive =
-    connectingId === "wallet_connect" || connectingId === "trust_wallet";
-
   const handleSelectWallet = async (wallet: StellarWalletOption) => {
     if (!wallet.isAvailable) {
       window.open(wallet.url, "_blank", "noopener,noreferrer");
@@ -86,11 +82,12 @@ export default function StellarWalletModal({
 
   return (
     <div
-      className={`fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs ${
-        isWalletConnectModalActive ? "opacity-0 pointer-events-none" : ""
-      }`}
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs"
       onClick={() => {
-        if (!connectingId) onClose();
+        if (!connectingId || connectingId === "wallet_connect") {
+          setConnectingId(null);
+          onClose();
+        }
       }}
       role="dialog"
       aria-modal="true"
@@ -117,9 +114,11 @@ export default function StellarWalletModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
-            disabled={!!connectingId}
-            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+            onClick={() => {
+              setConnectingId(null);
+              onClose();
+            }}
+            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>

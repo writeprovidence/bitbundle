@@ -15,6 +15,8 @@ export interface StellarWalletOption {
 export const WALLETCONNECT_PROJECT_ID =
   process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID || "";
 
+const TRUST_WALLET_ICON =
+  "https://trustwallet.com/assets/images/media/assets/TWT.svg";
 const TRUST_WALLET_EXPLORER_ID =
   "4622a2b2d6af1c9844944291e5e7351a6aa24cd7b23099efac1b2fd875da31a0";
 
@@ -81,8 +83,7 @@ async function getWalletModules(): Promise<ModuleInterface[]> {
 }
 
 /**
- * Lazily initializes StellarWalletsKit on the client with all supported Stellar wallets
- * (Freighter, Lobstr, xBull, Albedo, Rabet, Hana, Klever, MetaMask Stellar, Trust Wallet & WalletConnect).
+ * Lazily initializes StellarWalletsKit on the client with all supported Stellar wallets.
  */
 export async function getStellarKit() {
   const [{ StellarWalletsKit, Networks }, modules] = await Promise.all([
@@ -149,32 +150,56 @@ export async function listSupportedStellarWallets(): Promise<StellarWalletOption
     })
   );
 
-  // Single unified WalletConnect entry (works on Desktop QR + Trust Wallet + Mobile)
+  // Wallet-specific mobile deep-link option for Trust Wallet (opens Trust Wallet directly, never MetaMask)
+  const trustWalletOption: StellarWalletOption = {
+    id: WALLETCONNECT_PROJECT_ID ? "trust_wallet" : "wallet_connect_setup",
+    name: "Trust Wallet",
+    icon: TRUST_WALLET_ICON,
+    url: "https://trustwallet.com/",
+    isAvailable: true,
+    subtitle: WALLETCONNECT_PROJECT_ID
+      ? "Opens Trust Wallet directly via QR or mobile link"
+      : "Requires NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID",
+  };
+
+  // Generic WalletConnect entry for all other mobile/desktop wallets
   const walletConnectEntry: StellarWalletOption = {
     id: WALLETCONNECT_PROJECT_ID ? "wallet_connect" : "wallet_connect_setup",
-    name: "WalletConnect",
+    name: "WalletConnect (Other Wallets)",
     icon: "https://stellar.creit.tech/wallet-icons/walletconnect.png",
     url: "https://walletconnect.com/",
     isAvailable: true,
     subtitle: WALLETCONNECT_PROJECT_ID
-      ? "Trust Wallet, Lobstr, Freighter & Desktop QR"
+      ? "Lobstr Mobile, Freighter Mobile & more"
       : "Requires NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID",
   };
 
   const filtered = results.filter((w) => w.id !== "wallet_connect");
-  const combined = [walletConnectEntry, ...filtered];
+  const combined = [trustWalletOption, walletConnectEntry, ...filtered];
 
-  // Put detected/available wallets first, preserving order within each group
   return [
     ...combined.filter((w) => w.isAvailable),
     ...combined.filter((w) => !w.isAvailable),
   ];
 }
 
+function buildWalletDeepLink(walletId: string, wcUri: string): string {
+  const encoded = encodeURIComponent(wcUri);
+  if (walletId === "trust_wallet") {
+    return `https://link.trustwallet.com/wc?uri=${encoded}`;
+  }
+  return wcUri;
+}
+
 /**
- * Connects a specific Stellar wallet by module ID and fetches its public key.
+ * Connects a specific Stellar wallet by ID.
+ * When `onDeepLinkUri` is provided for a wallet-specific mobile flow (e.g. Trust Wallet),
+ * it intercepts the WalletConnect URI so we render a wallet-specific QR/link instead of a generic wc: modal.
  */
-export async function connectStellarWalletById(walletId: string): Promise<{
+export async function connectStellarWalletById(
+  walletId: string,
+  onDeepLinkUri?: (deepLinkUrl: string, rawWcUri: string) => void
+): Promise<{
   address: string;
   walletId: string;
   walletName: string;
@@ -185,11 +210,35 @@ export async function connectStellarWalletById(walletId: string): Promise<{
     );
   }
 
-  const kit = await getStellarKit();
-  kit.setWallet(walletId);
+  const isTrustWallet = walletId === "trust_wallet";
+  const moduleId = isTrustWallet ? "wallet_connect" : walletId;
 
-  if (walletId === "wallet_connect" && kit.selectedModule) {
+  const kit = await getStellarKit();
+  kit.setWallet(moduleId);
+
+  if (moduleId === "wallet_connect" && kit.selectedModule) {
     await waitForModuleReady(kit.selectedModule, 5000);
+  }
+
+  // Intercept WalletConnect modal when connecting a specific wallet like Trust Wallet
+  // so scanning the QR opens Trust Wallet directly instead of the OS default wc: handler (e.g. MetaMask).
+  type WcLike = {
+    modal?: { open: (opts: { uri?: string }) => void; close: () => void };
+  };
+  const wcMod = kit.selectedModule as unknown as WcLike | undefined;
+  const originalModal = wcMod?.modal;
+
+  if (isTrustWallet && onDeepLinkUri && wcMod && originalModal) {
+    let emitted = false;
+    wcMod.modal = {
+      open: ({ uri }: { uri?: string }) => {
+        if (uri && !emitted) {
+          emitted = true;
+          onDeepLinkUri(buildWalletDeepLink(walletId, uri), uri);
+        }
+      },
+      close: () => {},
+    };
   }
 
   try {
@@ -201,9 +250,10 @@ export async function connectStellarWalletById(walletId: string): Promise<{
 
     return {
       address,
-      walletId,
-      walletName:
-        walletId === "wallet_connect"
+      walletId: moduleId,
+      walletName: isTrustWallet
+        ? "Trust Wallet"
+        : moduleId === "wallet_connect"
           ? "WalletConnect"
           : kit.selectedModule?.productName || walletId,
     };
@@ -217,9 +267,13 @@ export async function connectStellarWalletById(walletId: string): Promise<{
 
     if (msg.toLowerCase().includes("proposal expired")) {
       throw new Error(
-        "WalletConnect QR code expired. Click WalletConnect again to generate a new QR code."
+        "WalletConnect QR code expired. Click again to generate a new QR code."
       );
     }
     throw err;
+  } finally {
+    if (isTrustWallet && wcMod && originalModal) {
+      wcMod.modal = originalModal;
+    }
   }
 }

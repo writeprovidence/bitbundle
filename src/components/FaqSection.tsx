@@ -11,7 +11,7 @@ interface Faq {
 const faqs: Faq[] = [
   {
     q: "What is Bitbundle?",
-    a: "Bitbundle is a non-custodial crypto utility protocol that allows anyone with a Web3 wallet to instantly purchase mobile airtime using crypto. We bridge decentralized cryptocurrency payments with direct telecom provider settlement without requiring centralized exchange accounts or bank accounts.",
+    a: "Bitbundle is a non-custodial crypto utility protocol that allows anyone with a Web3 wallet to instantly purchase mobile airtime and data using crypto. We bridge decentralized cryptocurrency payments with direct telecom provider settlement without requiring centralized exchange accounts or bank accounts.",
   },
   {
     q: "Which cryptocurrencies do you support?",

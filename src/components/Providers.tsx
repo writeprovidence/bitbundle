@@ -28,20 +28,25 @@ if (typeof window !== "undefined") {
     originalConsoleError.apply(console, args);
   };
 
-  window.addEventListener("unhandledrejection", (event) => {
-    const reason = event.reason;
-    const msg =
-      typeof reason === "string"
-        ? reason
-        : reason instanceof Error
-          ? reason.message
-          : typeof reason === "object" && reason && "message" in reason
-            ? String((reason as { message: unknown }).message)
-            : "";
-    if (msg.includes("Proposal expired")) {
-      event.preventDefault();
-    }
-  });
+  window.addEventListener(
+    "unhandledrejection",
+    (event) => {
+      const reason = event.reason;
+      const msg =
+        typeof reason === "string"
+          ? reason
+          : reason instanceof Error
+            ? reason.message
+            : typeof reason === "object" && reason && "message" in reason
+              ? String((reason as { message: unknown }).message)
+              : "";
+      if (msg.toLowerCase().includes("proposal expired")) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    },
+    { capture: true }
+  );
 }
 
 const queryClient = new QueryClient({
